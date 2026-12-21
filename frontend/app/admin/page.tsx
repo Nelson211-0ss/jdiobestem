@@ -54,18 +54,20 @@ export default async function DashboardPage({
   const identity = await getIdentity();
   if (!identity) return null;
 
-  const stats = await api.get<Stats>('/stats/');
-  const t = stats.totals;
-
   // The figures come from the Expenses and Gifts & Pledges boards and the
-  // donations table, so this is only fetched for someone allowed to see them.
-  // A failure here must not take the whole overview down with it.
+  // donations table, so they are only fetched for someone allowed to see them.
+  // A failure there must not take the whole overview down with it. The two
+  // requests are independent, so they go together.
   const showAccounting = can(identity, 'boards', 'view');
-  const accounts = showAccounting
-    ? await api
-        .get<Accounting>(`/accounting/${display ? `?display=${display}` : ''}`)
-        .catch(() => null)
-    : null;
+  const [stats, accounts] = await Promise.all([
+    api.get<Stats>('/stats/'),
+    showAccounting
+      ? api
+          .get<Accounting>(`/accounting/${display ? `?display=${display}` : ''}`)
+          .catch(() => null)
+      : null,
+  ]);
+  const t = stats.totals;
 
   return (
     <div className="space-y-8">

@@ -119,26 +119,44 @@ export type OptionLists = {
   team: { value: string; label: string }[];
 };
 
+/** Every list empty, for when the request fails or a list was not asked for. */
+const NO_OPTIONS: OptionLists = {
+  countries: [], staff_scopes: [], currencies: [], offices: [],
+  countryIds: [], documents: [], staff: [], projects: [], scholarships: [], schools: [],
+  terms: [], team: [], expenses: [], periods: [], classes: [], boards: [],
+};
+
 /**
  * The choice lists that come from data rather than code — countries and their
- * currencies. Fetched per render so adding a country in the dashboard shows up
- * in every select without a deploy.
+ * currencies, schools, staff and so on. Fetched per render so adding a country
+ * in the dashboard shows up in every select without a deploy.
+ *
+ * Pass the lists a page needs (see `optionListsFor`) to fetch only those. With
+ * no argument every list comes back, for the pages that draw many of them.
  */
-export async function getOptionLists(): Promise<OptionLists> {
+export async function getOptionLists(only?: string[]): Promise<OptionLists> {
+  const wants = (key: string) => !only || only.includes(key);
+  const fromServer = only ? only.filter((key) => key !== 'countryIds') : [];
+  if (only && !fromServer.length && !wants('countryIds')) return NO_OPTIONS;
   try {
-    const lists = await api.get<Omit<OptionLists, 'countryIds'>>('/admin/options/');
-    const rows = await api
-      .get<{ results: { id: number; name: string }[] }>('/admin/countries/')
-      .catch(() => ({ results: [] }));
+    const [lists, rows] = await Promise.all([
+      only && !fromServer.length
+        ? ({} as Partial<OptionLists>)
+        : api.get<Partial<OptionLists>>(
+            `/admin/options/${only ? `?only=${encodeURIComponent(fromServer.join(','))}` : ''}`
+          ),
+      wants('countryIds')
+        ? api
+            .get<{ results: { id: number; name: string }[] }>('/admin/countries/')
+            .catch(() => ({ results: [] }))
+        : { results: [] },
+    ]);
     return {
+      ...NO_OPTIONS,
       ...lists,
       countryIds: rows.results.map((c) => ({ value: String(c.id), label: c.name })),
     };
   } catch {
-    return {
-      countries: [], staff_scopes: [], currencies: [], offices: [],
-      countryIds: [], documents: [], staff: [], projects: [], scholarships: [], schools: [],
-      terms: [], team: [], expenses: [], periods: [], classes: [], boards: [],
-    };
+    return NO_OPTIONS;
   }
 }

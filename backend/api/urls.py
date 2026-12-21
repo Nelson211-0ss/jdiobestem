@@ -99,6 +99,7 @@ urlpatterns = [
     path("auth/change-password/", admin_views.change_password, name="change-password"),
     path("auth/me/", admin_views.me, name="me"),
     path("stats/", admin_views.stats, name="stats"),
+    path("inbox/", admin_views.inbox, name="inbox"),
     path("accounting/", accounting.accounting, name="accounting"),
     path("admin/search/", search.search, name="search"),
     path("uploads/", uploads.upload, name="upload"),

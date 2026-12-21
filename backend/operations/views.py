@@ -503,90 +503,92 @@ def option_lists(request):
     as a whole; staff scopes are a different list and do not include it.
     """
     countries = OperatingCountry.objects.filter(is_active=True)
-    return Response(
-        {
-            "countries": (
-                [{"value": "GL", "label": "Global — all countries"}]
-                + [{"value": c.code, "label": c.name} for c in countries]
-            ),
-            "staff_scopes": (
-                [{"value": "", "label": "All countries"}]
-                + [{"value": c.code, "label": c.name} for c in countries]
-            ),
-            "offices": [
-                {
-                    "value": str(o.pk),
-                    "label": o.name,
-                    "country": o.country.code,
-                    "is_main": o.is_main,
-                }
-                for o in Office.objects.select_related("country").filter(is_active=True)
-            ],
-            "currencies": [
-                {"value": c.currency_code, "label": f"{c.currency_code} — {c.name}"}
-                for c in countries
-            ],
-            # Editions belong to a document, so the form needs the list to
-            # choose from. Archived ones are left out: a new edition of a
-            # retired document is almost always a mistake.
-            "documents": [
-                {"value": str(d.pk), "label": d.title}
-                for d in Document.objects.filter(is_archived=False).order_by("title")
-            ],
-            # A payment belongs to a bursary, so the form needs the list.
-            # Ended awards are included: a final payment often lands after
-            # the student has already finished.
-            "scholarships": [
-                {"value": str(s.pk), "label": f"{s.reference} — {s.student_name} ({s.school.name})"[:140]}
-                for s in Scholarship.objects.select_related("school").order_by("student_name")
-            ],
-            # Every programme records the school a student is at, so the
-            # list is shared rather than retyped per form.
-            "schools": [
-                {"value": str(sc.pk), "label": f"{sc.name}{f' — {sc.district}' if sc.district else ''}"[:140]}
-                for sc in School.objects.order_by("name")
-            ],
-            # A payment settles a term, so the form needs the list — narrowed
-            # to the bursary it belongs to, which is what `scholarship` is for.
-            # The periods a bursary has not been given yet are offered too; see
-            # _term_options.
-            "terms": _term_options(),
-            # What to call a term, for the form that sets one up. Same
-            # vocabulary as the payment select and drawn from the same place,
-            # so the two can never start offering different words.
-            "periods": _period_options(),
-            # The pages a programme's activity can be recorded on.
-            "boards": [
-                {"value": b.slug, "label": b.name}
-                for b in Board.objects.filter(is_visible=True, is_subitem_board=False).order_by("name")
-            ],
-            # What class a student can be in, which depends on the school they
-            # are at — see _class_options.
-            "classes": _class_options(),
-            # The expenses an invoice can be settled by. Only the expenses
-            # page, and only the most recent few hundred: a select listing
-            # every expense the Foundation has ever recorded is a select
-            # nobody can find anything in.
-            "expenses": _expense_options(),
-            # People, for a field that names one — "reports to" is another
-            # team member, not a login account.
-            "team": [
-                {"value": str(t.pk), "label": f"{t.name} — {t.role}"[:140]}
-                for t in TeamMember.objects.order_by("name")
-            ],
-            "projects": [
-                {"value": str(p.pk), "label": f"{p.title} — {p.school.name}"[:120]}
-                for p in ScienceFairProject.objects.select_related("school").order_by("title")
-            ],
-            # Every staff account, not only the ones that can currently sign in.
-            # "Inactive" here means "no password set yet" as often as it means
-            # "left" — and an expense was paid by a colleague whether or not
-            # that colleague has a working login.
-            "staff": [
-                {"value": str(u.pk), "label": u.get_full_name() or u.username}
-                for u in User.objects.filter(is_staff=True).order_by(
-                    "first_name", "last_name", "username"
-                )
-            ],
-        }
-    )
+    lists = {
+        "countries": lambda: (
+            [{"value": "GL", "label": "Global — all countries"}]
+            + [{"value": c.code, "label": c.name} for c in countries]
+        ),
+        "staff_scopes": lambda: (
+            [{"value": "", "label": "All countries"}]
+            + [{"value": c.code, "label": c.name} for c in countries]
+        ),
+        "offices": lambda: [
+            {
+                "value": str(o.pk),
+                "label": o.name,
+                "country": o.country.code,
+                "is_main": o.is_main,
+            }
+            for o in Office.objects.select_related("country").filter(is_active=True)
+        ],
+        "currencies": lambda: [
+            {"value": c.currency_code, "label": f"{c.currency_code} — {c.name}"}
+            for c in countries
+        ],
+        # Editions belong to a document, so the form needs the list to
+        # choose from. Archived ones are left out: a new edition of a
+        # retired document is almost always a mistake.
+        "documents": lambda: [
+            {"value": str(d.pk), "label": d.title}
+            for d in Document.objects.filter(is_archived=False).order_by("title")
+        ],
+        # A payment belongs to a bursary, so the form needs the list.
+        # Ended awards are included: a final payment often lands after
+        # the student has already finished.
+        "scholarships": lambda: [
+            {"value": str(s.pk), "label": f"{s.reference} — {s.student_name} ({s.school.name})"[:140]}
+            for s in Scholarship.objects.select_related("school").order_by("student_name")
+        ],
+        # Every programme records the school a student is at, so the
+        # list is shared rather than retyped per form.
+        "schools": lambda: [
+            {"value": str(sc.pk), "label": f"{sc.name}{f' — {sc.district}' if sc.district else ''}"[:140]}
+            for sc in School.objects.order_by("name")
+        ],
+        # A payment settles a term, so the form needs the list — narrowed
+        # to the bursary it belongs to, which is what `scholarship` is for.
+        # The periods a bursary has not been given yet are offered too; see
+        # _term_options.
+        "terms": lambda: _term_options(),
+        # What to call a term, for the form that sets one up. Same
+        # vocabulary as the payment select and drawn from the same place,
+        # so the two can never start offering different words.
+        "periods": lambda: _period_options(),
+        # The pages a programme's activity can be recorded on.
+        "boards": lambda: [
+            {"value": b.slug, "label": b.name}
+            for b in Board.objects.filter(is_visible=True, is_subitem_board=False).order_by("name")
+        ],
+        # What class a student can be in, which depends on the school they
+        # are at — see _class_options.
+        "classes": lambda: _class_options(),
+        # The expenses an invoice can be settled by. Only the expenses
+        # page, and only the most recent few hundred: a select listing
+        # every expense the Foundation has ever recorded is a select
+        # nobody can find anything in.
+        "expenses": lambda: _expense_options(),
+        # People, for a field that names one — "reports to" is another
+        # team member, not a login account.
+        "team": lambda: [
+            {"value": str(t.pk), "label": f"{t.name} — {t.role}"[:140]}
+            for t in TeamMember.objects.order_by("name")
+        ],
+        "projects": lambda: [
+            {"value": str(p.pk), "label": f"{p.title} — {p.school.name}"[:120]}
+            for p in ScienceFairProject.objects.select_related("school").order_by("title")
+        ],
+        # Every staff account, not only the ones that can currently sign in.
+        # "Inactive" here means "no password set yet" as often as it means
+        # "left" — and an expense was paid by a colleague whether or not
+        # that colleague has a working login.
+        "staff": lambda: [
+            {"value": str(u.pk), "label": u.get_full_name() or u.username}
+            for u in User.objects.filter(is_staff=True).order_by(
+                "first_name", "last_name", "username"
+            )
+        ],
+    }
+    # `?only=schools,staff` builds just those lists. A page that needs two of
+    # them should not pay for reading every school, bursary and staff account.
+    only = {k for k in request.query_params.get("only", "").split(",") if k}
+    return Response({key: build() for key, build in lists.items() if not only or key in only})

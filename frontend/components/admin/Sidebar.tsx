@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import * as Icons from 'lucide-react';
 
 import Logo from '@/components/Logo';
 import { cn } from '@/lib/utils';
 import { GROUP_ORDER, RESOURCES, type Resource } from '@/lib/admin/resources';
 import type { BoardIndex } from '@/lib/admin/boards';
+import { navIcon } from '@/lib/admin/icons';
+import { ChevronDown } from 'lucide-react';
 
 /**
  * Navigation, built from the resource registry and the operations boards,
@@ -22,10 +23,7 @@ import type { BoardIndex } from '@/lib/admin/boards';
  * from the nav but invisible in it.
  */
 
-const iconFor = (name: string) => {
-  const Icon = (Icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
-  return Icon ?? Icons.Circle;
-};
+const iconFor = navIcon;
 
 /** Which icon each board category gets, matching its meaning. */
 const CATEGORY_ICON: Record<string, string> = {
@@ -265,7 +263,7 @@ export default function Sidebar({
           {(
             <>
               <span className="flex-1 truncate">{group.name}</span>
-              <Icons.ChevronDown
+              <ChevronDown
                 className={cn(
                   'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
                   expanded && 'rotate-180'
@@ -399,7 +397,7 @@ export default function Sidebar({
                           <span className="text-xs tabular text-muted-foreground">
                             {category.boards.length}
                           </span>
-                          <Icons.ChevronDown
+                          <ChevronDown
                             className={cn(
                               'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
                               expanded && 'rotate-180'
