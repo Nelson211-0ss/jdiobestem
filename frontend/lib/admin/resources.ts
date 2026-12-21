@@ -1977,6 +1977,16 @@ export const RESOURCES: Resource[] = [
     key: 'schools',
     related: [
       { resource: 'scholarships', by: 'school', label: 'Students on bursary here' },
+      // Who has left or joined matters as much as who is here now: a school a
+      // student moved away from still taught them, and was paid for it.
+      {
+        resource: 'scholarship-transfers', by: 'to_school', label: 'Students who transferred in',
+        columns: ['thumbnail', 'student_name', 'from_school_name', 'transferred_on'],
+      },
+      {
+        resource: 'scholarship-transfers', by: 'from_school', label: 'Students who transferred out',
+        columns: ['thumbnail', 'student_name', 'to_school_name', 'transferred_on'],
+      },
       { resource: 'projects', by: 'school', label: 'Science Fair projects' },
       { resource: 'school-payment-details', by: 'school', label: 'Where money is sent' },
     ],
@@ -2078,6 +2088,10 @@ export const RESOURCES: Resource[] = [
     related: [
       { resource: 'scholarship-terms', by: 'scholarship', label: 'Terms and fees due' },
       { resource: 'scholarship-payments', by: 'scholarship', label: 'Payments to the school' },
+      {
+        resource: 'scholarship-transfers', by: 'scholarship', label: 'School transfers',
+        columns: ['from_school_name', 'to_school_name', 'transferred_on', 'class_on_arrival'],
+      },
     ],
     plural: 'bursaries',
     label: 'Bursaries',
@@ -2142,7 +2156,11 @@ export const RESOURCES: Resource[] = [
       {
         name: 'school', label: 'School', type: 'select', options: [], source: 'school',
         required: true, wide: true,
-        help: 'Chosen from the schools list. The level, the phone number and the account fees are paid into describe the school, so they are recorded there rather than on each award.',
+        help: 'The school they are at now. To move a student to another school, record a school transfer instead of changing this — that keeps the old school in their record. Change it here only to correct a mistake on a new bursary.',
+      },
+      {
+        name: 'schools_attended', label: 'Schools attended', type: 'readonly', wide: true,
+        help: 'Every school this student has been at on the bursary, oldest first. Built from their school transfers.',
       },
       {
         name: 'school_pay_code', label: 'School Pay code', type: 'text', wide: true,
@@ -2320,6 +2338,72 @@ export const RESOURCES: Resource[] = [
         help: 'The bank slip, the school\u2019s receipt, a stamped fee card — add as many as came back.',
       },
       { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+      {
+        name: 'school_name', label: 'Paid to school', type: 'readonly',
+        help: 'The student\u2019s school when this was recorded. It stays the same if they later transfer.',
+      },
+      { name: 'recorded_by_name', label: 'Recorded by', type: 'readonly' },
+    ],
+  },
+  {
+    key: 'scholarship-transfers',
+    plural: 'transfers',
+    label: 'School transfers',
+    singular: 'school transfer',
+    group: 'Programmes',
+    parent: 'Scholarships',
+    icon: 'ArrowRightLeft',
+    description:
+      'Students on a bursary who changed school. Recording a transfer moves the bursary to the new school and keeps the old one in the student\u2019s record, so every school they have attended can be read back in order. Payments already made stay against the school they were paid to.',
+    titleField: 'student_name',
+    searchHint: 'student, reference, school, reason',
+    columns: [
+      { name: 'thumbnail', label: '', thumb: true },
+      { name: 'student_name', label: 'Student' },
+      { name: 'from_school_name', label: 'From' },
+      { name: 'to_school_name', label: 'To' },
+      { name: 'transferred_on', label: 'Moved', date: true },
+      { name: 'class_on_arrival', label: 'Joined in' },
+    ],
+    filters: [
+      { name: 'scholarship', label: 'Bursary', type: 'select', options: [], source: 'scholarship' },
+      { name: 'from_school', label: 'From school', type: 'select', options: [], source: 'school' },
+      { name: 'to_school', label: 'To school', type: 'select', options: [], source: 'school' },
+    ],
+    fields: [
+      {
+        name: 'scholarship', label: 'Student', type: 'select', options: [], source: 'scholarship',
+        required: true, wide: true, lockedAfterCreate: true,
+      },
+      {
+        name: 'from_school_name', label: 'Moving from', type: 'readonly', wide: true,
+        help: 'Taken from the bursary: the school they are on record at now.',
+      },
+      {
+        name: 'to_school', label: 'New school', type: 'select', options: [], source: 'school',
+        required: true, wide: true,
+        help: 'Not in the list? Add it under Schools first.',
+      },
+      {
+        name: 'transferred_on', label: 'Date of transfer', type: 'date', required: true,
+        help: 'When they started at the new school.',
+      },
+      {
+        name: 'class_on_arrival', label: 'Class at the new school', type: 'text',
+        help: 'e.g. S3. Becomes the bursary\u2019s current class.',
+      },
+      {
+        name: 'new_school_pay_code', label: 'New School Pay code', type: 'text', wide: true,
+        help: 'Their code at the new school. The old code is kept on this transfer, since the old school issued it.',
+      },
+      {
+        name: 'reason', label: 'Why they moved', type: 'textarea', wide: true,
+        help: 'Family relocated, fees, performance, a place at another school…',
+      },
+      {
+        name: 'documents', label: 'Documents', type: 'uploads', folder: 'transfers', wide: true,
+        help: 'Transfer letter, admission letter, last report card.',
+      },
       { name: 'recorded_by_name', label: 'Recorded by', type: 'readonly' },
     ],
   },

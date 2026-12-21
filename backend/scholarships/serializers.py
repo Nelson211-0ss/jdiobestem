@@ -1,5 +1,6 @@
 """Bursaries for the dashboard."""
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import serializers
@@ -11,7 +12,24 @@ from .models import (
     ScholarshipBenefit,
     ScholarshipPayment,
     ScholarshipTerm,
+    SchoolTransfer,
 )
+
+
+def describe_schools_attended(scholarship) -> str:
+    """The schools a student has been at, oldest first, as one line."""
+    parts = []
+    for school, since, until in scholarship.schools_attended():
+        if since and until:
+            when = f" ({since:%b %Y} – {until:%b %Y})"
+        elif since:
+            when = f" (since {since:%b %Y})"
+        elif until:
+            when = f" (until {until:%b %Y})"
+        else:
+            when = ""
+        parts.append(f"{school.name}{when}")
+    return " → ".join(parts)
 
 
 #: What the term select sends for a period the bursary has not been given yet.
@@ -41,11 +59,35 @@ class ScholarshipSerializer(ThumbnailMixin, LabelledChoicesMixin, serializers.Mo
     term_count = serializers.IntegerField(source="terms.count", read_only=True)
     next_term_due = serializers.SerializerMethodField()
     school_name = serializers.CharField(source="school.name", read_only=True, default="")
+    # The whole record of schools, which the current `school` alone cannot say.
+    schools_attended = serializers.SerializerMethodField()
+    transfer_count = serializers.IntegerField(source="transfers.count", read_only=True)
 
     class Meta:
         model = Scholarship
         fields = "__all__"
         read_only_fields = ["created_at", "updated_at"]
+
+    def get_schools_attended(self, obj) -> str:
+        return describe_schools_attended(obj)
+
+    def validate_school(self, value):
+        """Moving a student is a transfer, not an edit.
+
+        Overwriting the school is how the history of where a student has been
+        was lost. Changing it here is still allowed while nothing hangs off
+        it — that is correcting a mistake on a new record — but once money has
+        gone to the school or a transfer exists, it has to be a transfer.
+        """
+        inst = self.instance
+        if inst is None or value is None or value.pk == inst.school_id:
+            return value
+        if inst.payments.exists() or inst.transfers.exists():
+            raise serializers.ValidationError(
+                "This student already has a school on record. To move them, "
+                "record a school transfer so the old school stays in their history."
+            )
+        return value
 
     def get_total_paid(self, obj) -> str:
         """Grouped, because this is the number people scan the table for."""
@@ -178,7 +220,9 @@ class ScholarshipPaymentSerializer(LabelledChoicesMixin, serializers.ModelSerial
     """
 
     student_name = serializers.CharField(source="scholarship.student_name", read_only=True)
-    school_name = serializers.CharField(source="scholarship.school.name", read_only=True)
+    # The school the money went to, which after a transfer is not necessarily
+    # the student's school now.
+    school_name = serializers.SerializerMethodField()
     # Whose fees this paid, as a face. Same source as the bursary's own
     # picture — there is one photograph of a student, on their bursary.
     thumbnail = serializers.CharField(source="scholarship.photo", read_only=True, default="")
@@ -198,6 +242,10 @@ class ScholarshipPaymentSerializer(LabelledChoicesMixin, serializers.ModelSerial
         model = ScholarshipPayment
         fields = "__all__"
         read_only_fields = ["created_at", "updated_at", "recorded_by"]
+
+    def get_school_name(self, obj) -> str:
+        school = obj.school if obj.school_id else obj.scholarship.school
+        return school.name if school else ""
 
     def get_term_label(self, obj):
         return str(obj.term) if obj.term_id else ""
@@ -249,3 +297,115 @@ class ScholarshipPaymentSerializer(LabelledChoicesMixin, serializers.ModelSerial
         if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
             raise serializers.ValidationError("Receipts are a list of uploaded files.")
         return [v for v in value if v.strip()]
+
+
+class SchoolTransferSerializer(LabelledChoicesMixin, serializers.ModelSerializer):
+    """A student moving school. Recording one moves the bursary with it."""
+
+    student_name = serializers.CharField(source="scholarship.student_name", read_only=True)
+    reference = serializers.CharField(source="scholarship.reference", read_only=True)
+    thumbnail = serializers.CharField(source="scholarship.photo", read_only=True, default="")
+    from_school_name = serializers.CharField(source="from_school.name", read_only=True, default="")
+    to_school_name = serializers.CharField(source="to_school.name", read_only=True, default="")
+    recorded_by_name = serializers.CharField(
+        source="recorded_by.get_full_name", read_only=True, default=""
+    )
+
+    class Meta:
+        model = SchoolTransfer
+        fields = "__all__"
+        # Where they came from is read off the bursary, never typed: it is the
+        # school they were actually recorded at.
+        read_only_fields = ["created_at", "updated_at", "recorded_by", "from_school"]
+
+    def validate_scholarship(self, value):
+        if self.instance is not None and value.pk != self.instance.scholarship_id:
+            raise serializers.ValidationError(
+                "A transfer belongs to one student. Record a new one for another student."
+            )
+        return value
+
+    def validate_documents(self, value):
+        if value in (None, ""):
+            return []
+        if isinstance(value, str):
+            return [value]
+        if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
+            raise serializers.ValidationError("Documents are a list of uploaded files.")
+        return [v for v in value if v.strip()]
+
+    def validate(self, attrs):
+        bursary = attrs.get("scholarship") or getattr(self.instance, "scholarship", None)
+        to_school = attrs.get("to_school") or getattr(self.instance, "to_school", None)
+        moved_on = attrs.get("transferred_on") or getattr(self.instance, "transferred_on", None)
+        if bursary is None:
+            return attrs
+
+        from_school = self.instance.from_school if self.instance else bursary.school
+        if to_school and from_school and to_school.pk == from_school.pk:
+            raise serializers.ValidationError(
+                {"to_school": "That is the school they are moving from. Choose the new school."}
+            )
+
+        others = bursary.transfers.all()
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        latest = others.order_by("-transferred_on", "-pk").first()
+        if self.instance is None and latest and moved_on and moved_on < latest.transferred_on:
+            raise serializers.ValidationError(
+                {"transferred_on": (
+                    f"This student already moved to {latest.to_school.name} on "
+                    f"{latest.transferred_on:%d %b %Y}. A new transfer has to come after it."
+                )}
+            )
+        if bursary.started_on and moved_on and moved_on < bursary.started_on:
+            raise serializers.ValidationError(
+                {"transferred_on": "This is before the bursary started."}
+            )
+        return attrs
+
+    @staticmethod
+    def _is_latest(transfer) -> bool:
+        latest = transfer.scholarship.transfers.order_by("-transferred_on", "-pk").first()
+        return latest is not None and latest.pk == transfer.pk
+
+    @staticmethod
+    def _move_bursary(transfer):
+        """Point the bursary at the school this transfer moved them to."""
+        bursary = transfer.scholarship
+        bursary.school = transfer.to_school
+        bursary.school_pay_code = transfer.new_school_pay_code
+        if transfer.class_on_arrival:
+            bursary.current_class = transfer.class_on_arrival
+        # save() re-derives the country from the new school.
+        bursary.save()
+
+    @transaction.atomic
+    def create(self, validated_data):
+        bursary = Scholarship.objects.select_for_update().get(pk=validated_data["scholarship"].pk)
+        validated_data["scholarship"] = bursary
+        validated_data["from_school"] = bursary.school
+        transfer = SchoolTransfer(**validated_data)
+        transfer.previous_school_pay_code = bursary.school_pay_code
+        # Who recorded it comes from the session, never from the client.
+        request = self.context.get("request")
+        if request is not None and request.user.is_authenticated:
+            transfer.recorded_by = request.user
+        transfer.save()
+        self._move_bursary(transfer)
+        return transfer
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        old_to = instance.to_school_id
+        transfer = super().update(instance, validated_data)
+        # A corrected destination is corrected everywhere it was copied: the
+        # next move started from it, and if this is the latest move the
+        # bursary is paying it.
+        if transfer.to_school_id != old_to:
+            transfer.scholarship.transfers.filter(
+                from_school_id=old_to, transferred_on__gte=transfer.transferred_on
+            ).exclude(pk=transfer.pk).update(from_school=transfer.to_school)
+        if self._is_latest(transfer):
+            self._move_bursary(transfer)
+        return transfer

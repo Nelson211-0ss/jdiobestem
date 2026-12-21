@@ -41,6 +41,7 @@ RESOURCE_NOUNS = {
     "page-blocks": "website copy",
     "scholarships": "bursaries",
     "school-payment-details": "school payment details",
+    "scholarship-transfers": "school transfers",
 }
 
 

@@ -1394,6 +1394,9 @@
       "scholarship": {
         "required": true
       },
+      "school": {
+        "allowNull": true
+      },
       "term": {
         "allowNull": true
       }
@@ -1424,6 +1427,30 @@
       "starts_on": {
         "allowNull": true,
         "kind": "date"
+      }
+    },
+    "scholarship-transfers": {
+      "class_on_arrival": {
+        "kind": "text",
+        "maxLength": 60
+      },
+      "documents": {},
+      "new_school_pay_code": {
+        "kind": "text",
+        "maxLength": 60
+      },
+      "reason": {
+        "kind": "text"
+      },
+      "scholarship": {
+        "required": true
+      },
+      "to_school": {
+        "required": true
+      },
+      "transferred_on": {
+        "kind": "date",
+        "required": true
       }
     },
     "scholarships": {

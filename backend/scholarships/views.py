@@ -1,16 +1,19 @@
 """Bursaries and their payments, for the dashboard."""
 
+from django.db import transaction
+from rest_framework import serializers as drf_serializers
 from rest_framework import viewsets
 
 from accounts import policy
 from activity.recorder import LoggedViewSetMixin
 from api.permissions import ResourcePermission
 
-from .models import Scholarship, ScholarshipPayment, ScholarshipTerm
+from .models import Scholarship, ScholarshipPayment, ScholarshipTerm, SchoolTransfer
 from .serializers import (
     ScholarshipPaymentSerializer,
     ScholarshipSerializer,
     ScholarshipTermSerializer,
+    SchoolTransferSerializer,
 )
 from core.exporting import ExportableMixin
 
@@ -29,7 +32,9 @@ class ScopedViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
 class ScholarshipViewSet(ScopedViewSet):
     queryset = (
         Scholarship.objects.select_related("office", "school")
-        .prefetch_related("benefits", "payments")
+        .prefetch_related(
+            "benefits", "payments", "transfers__from_school", "transfers__to_school"
+        )
     )
     resource = "scholarships"
     serializer_class = ScholarshipSerializer
@@ -78,6 +83,14 @@ class ScholarshipViewSet(ScopedViewSet):
                 ],
             ),
             (
+                "Schools attended",
+                [("school", "School"), ("since", "From"), ("until", "Until")],
+                [
+                    {"school": school.name, "since": since or "", "until": until or "Now"}
+                    for school, since, until in obj.schools_attended()
+                ],
+            ),
+            (
                 "What else the bursary covers",
                 [("label", "Benefit"), ("detail", "Detail")],
                 [{"label": b.label, "detail": b.detail} for b in obj.benefits.all()],
@@ -101,7 +114,7 @@ class ScholarshipTermViewSet(ScopedViewSet):
 
 class ScholarshipPaymentViewSet(ScopedViewSet):
     queryset = ScholarshipPayment.objects.select_related(
-        "scholarship", "scholarship__school", "term", "recorded_by", "paid_by"
+        "scholarship", "scholarship__school", "school", "term", "recorded_by", "paid_by"
     )
     resource = "scholarship-payments"
     serializer_class = ScholarshipPaymentSerializer
@@ -109,10 +122,10 @@ class ScholarshipPaymentViewSet(ScopedViewSet):
     def export_portrait(self, obj) -> str:
         """Whose fees this paid."""
         return obj.scholarship.photo or ""
-    filterset_fields = ["scholarship", "method", "term", "paid_by"]
+    filterset_fields = ["scholarship", "method", "term", "paid_by", "school"]
     search_fields = [
         "reference", "notes", "term__label", "scholarship__student_name",
-        "scholarship__school__name",
+        "scholarship__school__name", "school__name",
     ]
     ordering_fields = ["paid_on", "amount", "created_at"]
     ordering = ["-paid_on"]
@@ -120,3 +133,43 @@ class ScholarshipPaymentViewSet(ScopedViewSet):
     def perform_create(self, serializer):
         # Who recorded it comes from the session, never from the client.
         serializer.save(recorded_by=self.request.user)
+
+
+class SchoolTransferViewSet(ScopedViewSet):
+    """Students moving school. See SchoolTransfer for why these are rows."""
+
+    queryset = SchoolTransfer.objects.select_related(
+        "scholarship", "from_school", "to_school", "recorded_by"
+    )
+    resource = "scholarship-transfers"
+    serializer_class = SchoolTransferSerializer
+    filterset_fields = ["scholarship", "from_school", "to_school"]
+    search_fields = [
+        "scholarship__student_name", "scholarship__reference",
+        "from_school__name", "to_school__name", "reason",
+    ]
+    ordering_fields = ["transferred_on", "created_at"]
+    ordering = ["-transferred_on"]
+
+    def export_portrait(self, obj) -> str:
+        return obj.scholarship.photo or ""
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        """Undo the latest move; refuse to cut one out of the middle.
+
+        Deleting the latest transfer puts the student back where it says they
+        came from. Deleting an earlier one would leave the next move starting
+        from a school they were never recorded at, so that is refused.
+        """
+        latest = instance.scholarship.transfers.order_by("-transferred_on", "-pk").first()
+        if latest is None or latest.pk != instance.pk:
+            raise drf_serializers.ValidationError(
+                "Only the student's most recent transfer can be removed. "
+                "Correct this one instead, or remove the later ones first."
+            )
+        bursary = instance.scholarship
+        bursary.school = instance.from_school
+        bursary.school_pay_code = instance.previous_school_pay_code
+        bursary.save()
+        super().perform_destroy(instance)
