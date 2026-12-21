@@ -199,6 +199,25 @@ class Scholarship(TimeStampedModel):
                 n = 0
         return f"BUR-{n + 1:04d}"
 
+    def schools_attended(self):
+        """Every school this student has been at on the bursary, oldest first.
+
+        Each entry is `(school, from_date, to_date)`; the dates are None where
+        nobody recorded them (the first school's start is the bursary's start,
+        and the current school has no end). Read from the transfers rather than
+        stored, so there is one record of a move and not two that can disagree.
+        """
+        transfers = sorted(
+            self.transfers.all(), key=lambda t: (t.transferred_on, t.pk or 0)
+        )
+        if not transfers:
+            return [(self.school, self.started_on, None)]
+        stays = [(transfers[0].from_school, self.started_on, transfers[0].transferred_on)]
+        for i, t in enumerate(transfers):
+            until = transfers[i + 1].transferred_on if i + 1 < len(transfers) else None
+            stays.append((t.to_school, t.transferred_on, until))
+        return stays
+
     @property
     def total_paid(self):
         """What has actually reached the school, summed from the payments."""
@@ -301,6 +320,17 @@ class ScholarshipPayment(TimeStampedModel):
     scholarship = models.ForeignKey(
         Scholarship, on_delete=models.CASCADE, related_name="payments"
     )
+    # Which school the money went to. Taken from the bursary when the payment
+    # is recorded and then kept: a student who later transfers has not
+    # retrospectively had their old fees paid to the new school.
+    school = models.ForeignKey(
+        "programmes.School",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="scholarship_payments",
+        help_text="The school this was paid to. Defaults to the student's school at the time.",
+    )
     paid_on = models.DateField(db_index=True)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=8, blank=True)
@@ -355,6 +385,74 @@ class ScholarshipPayment(TimeStampedModel):
 
     def __str__(self):
         return f"{self.scholarship.student_name} — {self.amount} on {self.paid_on}"
+
+    def save(self, *args, **kwargs):
+        if not self.school_id and self.scholarship_id:
+            self.school_id = self.scholarship.school_id
+        super().save(*args, **kwargs)
+
+
+class SchoolTransfer(TimeStampedModel):
+    """A student leaving one school for another while on the bursary.
+
+    The bursary only knows the school the student is at now, so moving them
+    used to mean overwriting it — and with it the only record that they had
+    ever been anywhere else. A transfer is kept as its own row instead, so the
+    schools a student has attended are a list that can be read back in order:
+    the first transfer's `from_school`, then each transfer's `to_school`.
+
+    Recording one moves the bursary. The transfer is the record of the move;
+    the bursary's `school` is what fees are paid to from now on.
+    """
+
+    scholarship = models.ForeignKey(
+        Scholarship, on_delete=models.CASCADE, related_name="transfers"
+    )
+    # Set from the bursary when the transfer is recorded, so it says where the
+    # student actually was rather than what somebody remembered.
+    from_school = models.ForeignKey(
+        "programmes.School",
+        on_delete=models.PROTECT,
+        related_name="transfers_out",
+        help_text="The school they left.",
+    )
+    to_school = models.ForeignKey(
+        "programmes.School",
+        on_delete=models.PROTECT,
+        related_name="transfers_in",
+        help_text="The school they moved to.",
+    )
+    transferred_on = models.DateField(
+        db_index=True, help_text="When they started at the new school."
+    )
+    # Classes are named per school (S3 here, Senior Three there), so the class
+    # on arrival is a fact of the transfer. It also becomes the bursary's
+    # current class.
+    class_on_arrival = models.CharField(
+        max_length=60, blank=True, help_text="The class they joined at the new school."
+    )
+    # A pupil's School Pay code is issued by their school, so the old one stops
+    # working when they leave. Kept here so the code that was used for past
+    # payments is not lost when the bursary is given the new one.
+    previous_school_pay_code = models.CharField(max_length=60, blank=True, editable=False)
+    new_school_pay_code = models.CharField(
+        max_length=60, blank=True, help_text="Their code at the new school, if it uses School Pay."
+    )
+    reason = models.TextField(
+        blank=True, help_text="Why they moved — family relocated, fees, performance, a place at a better school…"
+    )
+    documents = models.JSONField(
+        default=list, blank=True, help_text="Transfer letter, admission letter, report card."
+    )
+    recorded_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="school_transfers"
+    )
+
+    class Meta:
+        ordering = ["-transferred_on", "-created_at"]
+
+    def __str__(self):
+        return f"{self.scholarship.student_name}: {self.from_school.name} → {self.to_school.name}"
 
 
 class ScholarshipBenefit(TimeStampedModel):

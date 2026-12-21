@@ -34,6 +34,7 @@ RESOURCES = (
     # Money that has gone out, and grants being pursued.
     "expenses",
     "grants",
+    "scholarship-transfers",
     "countries",
     "exchange-rates",
     "offices",
@@ -56,6 +57,9 @@ PROGRAMMES = (
     # When a term runs and what it costs is a programme fact; what was
     # actually sent to the school stays Finance's, below.
     "scholarship-terms",
+    # A student moving school is a programme fact, recorded by whoever
+    # follows the student, like the bursary itself.
+    "scholarship-transfers",
 )
 #: Money leaving the Foundation for a student. Programme staff record who is
 #: on a bursary; what was actually paid to a school is Finance's to write,
@@ -195,6 +199,7 @@ COUNTRY_FIELD = {
     "scholarships": "country",
     "scholarship-payments": "scholarship__country",
     "scholarship-terms": "scholarship__country",
+    "scholarship-transfers": "scholarship__country",
     "invoices": "country",
     "pairings": "mentee__country",
 }

@@ -60,6 +60,11 @@ router.register(
     basename="scholarship-term",
 )
 router.register(
+    "scholarship-transfers",
+    scholarships_views.SchoolTransferViewSet,
+    basename="scholarship-transfer",
+)
+router.register(
     "scholarship-payments",
     scholarships_views.ScholarshipPaymentViewSet,
     basename="scholarship-payment",
