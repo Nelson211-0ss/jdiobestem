@@ -74,9 +74,9 @@ export default function Sidebar({
   const isCurrent = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
 
-  const currentParent = visible.find(
-    (r) => r.parent && pathname.startsWith(`/admin/${r.key}`)
-  )?.parent;
+  const currentParent = pathname.startsWith('/admin/finances')
+    ? 'Finance'
+    : visible.find((r) => r.parent && pathname.startsWith(`/admin/${r.key}`))?.parent;
 
   /** A path and everything above it: opening `Website/Newsletter` has to open
    *  `Website` too, or the row it sits in is shut. */
@@ -212,6 +212,17 @@ export default function Sidebar({
         {expanded ? (
           // The rule down the left is what ties the children to their row.
           <div className="ml-5 mt-1.5 space-y-1 border-l border-border/40 pl-3">
+            {/* The money charts live on their own page, read from the
+                tables in this group, so they are reached from it. */}
+            {group.path === 'Finance' && permissions.expenses?.includes('view') ? (
+              <Link
+                href="/admin/finances"
+                onClick={onNavigate}
+                className={childClass(isCurrent('/admin/finances'))}
+              >
+                <span className="truncate">Money in and out</span>
+              </Link>
+            ) : null}
             {group.children.map((child) => {
               const href = `/admin/${child.key}`;
               return (
@@ -262,6 +273,7 @@ export default function Sidebar({
         <Overview className={iconClass(isCurrent('/admin'))} />
         Overview
       </Link>
+
 
       {SECTION_ORDER.map((section) => {
         const { resources, parents } = sectionContent(section);

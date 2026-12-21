@@ -130,7 +130,7 @@ export default function AccountingBreakdowns({ data }: { data: Accounting }) {
                 targets.map((code) => (
                   <Link
                     key={code}
-                    href={converted?.currency === code ? '/admin' : `/admin?display=${code}`}
+                    href={converted?.currency === code ? '/admin/finances' : `/admin/finances?display=${code}`}
                     className={cn(
                       'rounded-full px-3 py-1.5 text-sm transition-colors',
                       converted?.currency === code

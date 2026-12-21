@@ -1,13 +1,9 @@
 import Link from 'next/link';
-import { ArrowRight, Inbox } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, can, getIdentity } from '@/lib/admin/api';
-import { RESOURCE_BY_KEY } from '@/lib/admin/resources';
 import OperationsMap, { type CountryFigures } from '@/components/admin/OperationsMap';
-import AccountingBreakdowns from '@/components/admin/AccountingBreakdowns';
-import AccountingDashboard, { type Accounting } from '@/components/admin/AccountingDashboard';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,33 +37,27 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
   );
 }
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  // Which currency to state everything in, if anyone has asked. The rate that
-  // applies depends on each figure's own date, so the conversion is the
-  // server's to do.
-  const sp = await searchParams;
-  const display = typeof sp.display === 'string' ? sp.display.slice(0, 3).toUpperCase() : '';
+/**
+ * The overview: what is waiting, then the headline figures.
+ *
+ * Kept to what somebody acts on when they open the dashboard. The accounting
+ * charts and breakdowns have their own page, Finances, so this one loads
+ * quickly and reads in one screen.
+ */
+export default async function DashboardPage() {
   const identity = await getIdentity();
   if (!identity) return null;
 
-  // The figures come from the expenses and donations tables, so they are only
-  // fetched for someone allowed to see them.
-  // A failure there must not take the whole overview down with it. The two
-  // requests are independent, so they go together.
-  const showAccounting = can(identity, 'expenses', 'view');
-  const [stats, accounts] = await Promise.all([
-    api.get<Stats>('/stats/'),
-    showAccounting
-      ? api
-          .get<Accounting>(`/accounting/${display ? `?display=${display}` : ''}`)
-          .catch(() => null)
-      : null,
-  ]);
+  const stats = await api.get<Stats>('/stats/');
   const t = stats.totals;
+
+  const waiting = (
+    [
+      ['volunteers', 'Volunteers waiting', stats.inbox.volunteers],
+      ['contact-messages', 'Contact messages', stats.inbox.contact],
+      ['proposals', 'Science Fair registrations', stats.inbox.proposals],
+    ] as const
+  ).filter(([key]) => can(identity, key, 'view'));
 
   return (
     <div className="space-y-8">
@@ -81,22 +71,34 @@ export default async function DashboardPage({
         </p>
       </div>
 
-
-      {stats.by_country?.length ? (
-        <OperationsMap
-          countries={stats.by_country.map((c) => ({
-            ...c,
-            schools: stats.schools_by_country?.[c.code] ?? 0,
-          }))}
-        />
+      {waiting.length ? (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Waiting for you
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {waiting.map(([key, label, count]) => (
+              <Link key={key} href={`/admin/${key}?status=new`}>
+                <Stat label={label} value={count ?? 0} hint={count ? 'New, not yet looked at' : 'All caught up'} />
+              </Link>
+            ))}
+          </div>
+        </section>
       ) : null}
-
-      {accounts ? <AccountingDashboard data={accounts} /> : null}
-      {accounts ? <AccountingBreakdowns data={accounts} /> : null}
 
       {can(identity, 'donations', 'view') ? (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Giving</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Giving</h2>
+            {can(identity, 'expenses', 'view') ? (
+              <Link
+                href="/admin/finances"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+              >
+                Money in and out <ArrowRight className="h-3 w-3" />
+              </Link>
+            ) : null}
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Received, all time" value={money(stats.giving.total_cents, stats.giving.currency)} hint={`${stats.giving.count} donations`} />
             <Stat label="Last 30 days" value={money(stats.giving.last_30_cents, stats.giving.currency)} hint={`${stats.giving.count_30} donations`} />
@@ -132,31 +134,13 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      {stats.volunteers_by_interest.length && can(identity, 'volunteers', 'view') ? (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Volunteers by area of interest
-          </h2>
-          <Card>
-            <CardContent className="space-y-3 pt-6">
-              {stats.volunteers_by_interest.map((row) => {
-                const max = Math.max(...stats.volunteers_by_interest.map((r) => r.count), 1);
-                const label =
-                  RESOURCE_BY_KEY.volunteers.filters?.[1]?.options?.find((o) => o.value === row.interest)?.label ??
-                  row.interest;
-                return (
-                  <div key={row.interest} className="flex items-center gap-3">
-                    <span className="w-44 shrink-0 text-sm">{label}</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-accent" style={{ width: `${(row.count / max) * 100}%` }} />
-                    </div>
-                    <span className="w-8 text-right text-sm tabular">{row.count}</span>
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        </section>
+      {stats.by_country?.length ? (
+        <OperationsMap
+          countries={stats.by_country.map((c) => ({
+            ...c,
+            schools: stats.schools_by_country?.[c.code] ?? 0,
+          }))}
+        />
       ) : null}
     </div>
   );
