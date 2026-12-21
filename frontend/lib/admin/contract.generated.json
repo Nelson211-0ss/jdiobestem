@@ -58,50 +58,6 @@
         "maxLength": 300
       }
     },
-    "boards": {
-      "category": {
-        "choices": [
-          "fundraising",
-          "finance",
-          "programmes",
-          "people",
-          "governance",
-          "operations",
-          "marketing",
-          "other"
-        ],
-        "kind": "choice"
-      },
-      "description": {
-        "kind": "text"
-      },
-      "is_subitem_board": {
-        "kind": "boolean"
-      },
-      "is_visible": {
-        "kind": "boolean"
-      },
-      "item_count": {
-        "integer": true,
-        "kind": "number",
-        "maxValue": 2147483647,
-        "minValue": 0
-      },
-      "monday_id": {
-        "kind": "text",
-        "maxLength": 32,
-        "required": true
-      },
-      "name": {
-        "kind": "text",
-        "maxLength": 255,
-        "required": true
-      },
-      "synced_at": {
-        "allowNull": true,
-        "kind": "datetime"
-      }
-    },
     "cohorts": {
       "ends_on": {
         "allowNull": true,
@@ -369,6 +325,181 @@
         "decimals": 6,
         "kind": "number",
         "required": true
+      }
+    },
+    "expenses": {
+      "amount": {
+        "decimals": 2,
+        "kind": "number",
+        "required": true
+      },
+      "approval": {
+        "choices": [
+          "pending",
+          "approved",
+          "rejected",
+          "paid"
+        ],
+        "kind": "choice"
+      },
+      "category": {
+        "kind": "text",
+        "maxLength": 60
+      },
+      "country": {
+        "choices": [
+          "GL",
+          "UG",
+          "SS",
+          "US"
+        ],
+        "kind": "choice"
+      },
+      "currency": {
+        "kind": "text",
+        "maxLength": 3
+      },
+      "description": {
+        "kind": "text"
+      },
+      "incurred_on": {
+        "kind": "date",
+        "required": true
+      },
+      "kind": {
+        "choices": [
+          "simple",
+          "compound"
+        ],
+        "kind": "choice"
+      },
+      "lines": {},
+      "name": {
+        "kind": "text",
+        "maxLength": 300,
+        "required": true
+      },
+      "office": {
+        "allowNull": true
+      },
+      "paid_by": {
+        "allowNull": true
+      },
+      "priority": {
+        "choices": [
+          "low",
+          "medium",
+          "high",
+          "urgent"
+        ],
+        "kind": "choice"
+      },
+      "programme": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "receipts": {}
+    },
+    "grants": {
+      "amount_awarded": {
+        "allowNull": true,
+        "decimals": 2,
+        "kind": "number"
+      },
+      "amount_requested": {
+        "allowNull": true,
+        "decimals": 2,
+        "kind": "number"
+      },
+      "contact": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "country": {
+        "choices": [
+          "GL",
+          "UG",
+          "SS",
+          "US"
+        ],
+        "kind": "choice"
+      },
+      "currency": {
+        "kind": "text",
+        "maxLength": 3
+      },
+      "deadline": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "decision_on": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "document": {
+        "kind": "url"
+      },
+      "document_link": {
+        "kind": "url"
+      },
+      "email": {
+        "kind": "email"
+      },
+      "funder": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "lead": {
+        "allowNull": true
+      },
+      "name": {
+        "kind": "text",
+        "maxLength": 300,
+        "required": true
+      },
+      "notes": {
+        "kind": "text"
+      },
+      "phone": {
+        "kind": "text",
+        "maxLength": 40
+      },
+      "programme": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "report_due": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "stage": {
+        "choices": [
+          "identified",
+          "eligibility",
+          "drafting",
+          "submitted",
+          "review",
+          "awarded",
+          "declined",
+          "reporting",
+          "closed"
+        ],
+        "kind": "choice"
+      },
+      "submitted_on": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "typical_award": {
+        "kind": "text",
+        "maxLength": 120
+      },
+      "website": {
+        "kind": "url"
+      },
+      "what_it_funds": {
+        "kind": "text",
+        "maxLength": 300
       }
     },
     "invoices": {
@@ -976,10 +1107,6 @@
       }
     },
     "programmes": {
-      "board": {
-        "kind": "text",
-        "maxLength": 120
-      },
       "country": {
         "choices": [
           "GL",
@@ -1091,7 +1218,15 @@
     "projects": {
       "category": {
         "choices": [
+          "engineering_design",
+          "robotics",
+          "computing_ai",
           "physical",
+          "biological",
+          "environment",
+          "agriculture",
+          "health",
+          "mathematics",
           "life",
           "engineering",
           "software",
@@ -1897,7 +2032,15 @@
       },
       "category": {
         "choices": [
+          "engineering_design",
+          "robotics",
+          "computing_ai",
           "physical",
+          "biological",
+          "environment",
+          "agriculture",
+          "health",
+          "mathematics",
           "life",
           "engineering",
           "software",

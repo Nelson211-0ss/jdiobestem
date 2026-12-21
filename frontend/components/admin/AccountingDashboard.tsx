@@ -19,9 +19,9 @@ import { formatNumber } from '@/lib/format';
 /**
  * Money in and money out, at a glance.
  *
- * Every figure is read from the rows that produced it — the Expenses and
- * Gifts & Pledges boards, and the donations table — so nothing here can drift
- * away from what those pages show.
+ * Every figure is read from the rows that produced it — the expenses and
+ * donations tables — so nothing here can drift away from what those pages
+ * show.
  *
  * Nothing is converted between currencies. A shilling total and a dollar total
  * are different facts, and adding them would produce a number that looks
@@ -57,7 +57,6 @@ export type Accounting = {
     amount: number;
     currency: string;
     date: string;
-    board: string;
     category: string;
     status: string;
     paid_by: string;
@@ -669,7 +668,7 @@ export default function AccountingDashboard({ data }: { data: Accounting }) {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-base">Recent spending</CardTitle>
             <Link
-              href="/admin/operations/5100927218"
+              href="/admin/expenses"
               className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
             >
               All expenses <ArrowUpRight className="h-3 w-3" />
@@ -682,7 +681,7 @@ export default function AccountingDashboard({ data }: { data: Accounting }) {
                   <li key={row.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/admin/operations/${row.board}/${row.id}`}
+                        href={`/admin/expenses/${row.id}`}
                         className="block truncate text-sm font-medium hover:underline"
                       >
                         {row.name}

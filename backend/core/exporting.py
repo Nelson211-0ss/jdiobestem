@@ -191,7 +191,7 @@ class ExportableMixin:
 
     def export_slug(self, request) -> str:
         """What the downloaded file is named after. The resource key by
-        default; boards override it, since every board shares one key."""
+        default."""
         return str(getattr(self, "resource", "report")).strip("-") or "report"
 
     def export_title(self, request) -> str:

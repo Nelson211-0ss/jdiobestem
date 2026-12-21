@@ -1,243 +1,145 @@
 """
-The operations boards, mirrored from monday.com.
+Operations: where the Foundation works, and the money that moves through it.
 
-The account holds 74 boards — fundraising, HR, finance, governance, programmes,
-procurement — and grows whenever somebody adds one. Hand-writing a Django model
-per board would be weeks of work that breaks the next time a column is added, so
-this mirrors monday's own shape instead: a board has groups and columns, and
-holds records whose values are keyed by column.
-
-That buys three things. Every board works, including ones that do not exist yet;
-a column added in monday appears here after a sync rather than needing a
-migration; and the dashboard can render any board from its column definitions.
-
-Values live in a JSON column keyed by monday column id rather than in an
-entity-attribute-value table. Postgres indexes and queries JSONB well, and it
-keeps one record in one row — an EAV table would turn every list view into a
-pivot.
-
-This sits alongside the typed models, it does not replace them. Volunteer
-applications, donations, news and the rest stay in their own tables, because
-those are written by the public website and need real constraints. See
-OVERLAPS in sync_monday.py for where the two meet.
+Countries, offices and exchange rates are the vocabulary everything else uses.
+Expenses, invoices, grants and salaries are the finance records. Each is a
+table of its own with real columns, so a figure is a number the database can
+add up rather than text somebody typed into a cell.
 """
 
 from django.contrib.auth.models import User
 from decimal import Decimal, InvalidOperation
 
 from django.db import models
-from django.utils.text import slugify
 
 from core.countries import country_field
 from core.models import TimeStampedModel
 
 
-class BoardCategory(models.TextChoices):
-    """Our grouping for the dashboard nav. monday has no equivalent, so these
-    are assigned during sync from the board's name."""
+class Expense(TimeStampedModel):
+    """
+    Money that has gone out.
 
-    FUNDRAISING = "fundraising", "Fundraising"
-    FINANCE = "finance", "Finance"
-    PROGRAMMES = "programmes", "Programmes"
-    PEOPLE = "people", "People & HR"
-    # Named for what it holds rather than for the idea behind it: the filings
-    # and licences, and the countries, offices and rates they are filed in.
-    GOVERNANCE = "governance", "Compliance & offices"
-    OPERATIONS = "operations", "Operations"
-    MARKETING = "marketing", "Marketing & events"
-    OTHER = "other", "Other"
+    A simple expense is one amount. A compound one (a trip: a fare, a night's
+    lodging, a meal) also carries lines saying what it was made up of; see
+    ExpenseLine. The amount is always what was spent; the lines may itemise
+    less than all of it, never more.
+    """
 
+    class Kind(models.TextChoices):
+        SIMPLE = "simple", "Simple"
+        COMPOUND = "compound", "Compound"
 
-def board_slug(name: str, exclude_pk=None) -> str:
-    """A readable, stable address for a board: "Fixed Assets & Equipment" ->
-    "fixed-assets-equipment". Suffixed only if two boards would collide."""
-    base = slugify(name)[:130] or "board"
-    candidate, n = base, 2
-    while (
-        Board.objects.filter(slug=candidate).exclude(pk=exclude_pk).exists()
-        if exclude_pk
-        else Board.objects.filter(slug=candidate).exists()
-    ):
-        candidate = f"{base}-{n}"
-        n += 1
-    return candidate
+    class Category(models.TextChoices):
+        TRAVEL = "Travel and transport", "Travel and transport"
+        EQUIPMENT = "Equipment and materials", "Equipment and materials"
+        VENUE = "Venue and facilities", "Venue and facilities"
+        PRINTING = "Printing and stationery", "Printing and stationery"
+        REFRESHMENTS = "Refreshments", "Refreshments"
+        STAFF = "Staff costs", "Staff costs"
+        UTILITIES = "Utilities and communications", "Utilities and communications"
+        OTHER = "Other", "Other"
 
+    class Approval(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        PAID = "paid", "Paid"
 
-class Board(TimeStampedModel):
-    monday_id = models.CharField(max_length=32, unique=True, db_index=True)
-    # How the dashboard addresses a board. The monday id is an internal number
-    # that means nothing to anyone reading a URL, and it survives here only so a
-    # record can be traced back to where it came from.
-    slug = models.SlugField(max_length=140, unique=True, blank=True)
-    name = models.CharField(max_length=255)
+    class Priority(models.TextChoices):
+        LOW = "low", "Low"
+        MEDIUM = "medium", "Medium"
+        HIGH = "high", "High"
+        URGENT = "urgent", "Urgent"
+
+    name = models.CharField(max_length=300, help_text="What it was, in a few words.")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.SIMPLE)
+    category = models.CharField(max_length=60, blank=True, db_index=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, blank=True, help_text="e.g. UGX.")
+    incurred_on = models.DateField(db_index=True)
+    paid_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="expenses_paid"
+    )
+    approval = models.CharField(
+        max_length=10, choices=Approval.choices, default=Approval.PENDING, db_index=True
+    )
+    priority = models.CharField(max_length=10, choices=Priority.choices, blank=True)
+    programme = models.CharField(
+        max_length=200, blank=True, help_text="The project or programme it was spent on."
+    )
     description = models.TextField(blank=True)
-    category = models.CharField(
-        max_length=20, choices=BoardCategory.choices, default=BoardCategory.OTHER, db_index=True
-    )
-
-    # monday creates a hidden "Subitems of X" board for every board that uses
-    # subitems. They are synced but hidden from the nav, and reached through
-    # their parent's records instead.
-    is_subitem_board = models.BooleanField(default=False, db_index=True)
-    parent_board = models.ForeignKey(
-        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="subitem_boards"
-    )
-
-    is_visible = models.BooleanField(
-        default=True, help_text="Uncheck to hide from the dashboard without deleting anything."
-    )
-    country = country_field()
-    order = models.PositiveSmallIntegerField(default=0)
-    item_count = models.PositiveIntegerField(default=0)
-    synced_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        ordering = ["category", "order", "name"]
-
-    def save(self, *args, **kwargs):
-        if not self.slug:
-            self.slug = board_slug(self.name, self.pk)
-        super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.name
-
-
-class BoardGroup(models.Model):
-    """A group is a section within a board — monday's equivalent of a swimlane."""
-
-    board = models.ForeignKey(Board, related_name="groups", on_delete=models.CASCADE)
-    monday_id = models.CharField(max_length=64)
-    title = models.CharField(max_length=255)
-    color = models.CharField(max_length=32, blank=True)
-    position = models.PositiveSmallIntegerField(default=0)
-
-    class Meta:
-        ordering = ["position", "id"]
-        constraints = [
-            models.UniqueConstraint(fields=["board", "monday_id"], name="unique_group_per_board")
-        ]
-
-    def __str__(self):
-        return self.title
-
-
-class BoardColumn(models.Model):
-    """
-    A column definition, carried over with its type and settings.
-
-    `settings` holds the raw monday configuration — the label set for a status
-    column, the options for a dropdown. The dashboard reads it to build the
-    right input, which is why a new status label appears in the interface after
-    a sync without any code change.
-    """
-
-    board = models.ForeignKey(Board, related_name="columns", on_delete=models.CASCADE)
-    monday_id = models.CharField(max_length=64)
-    title = models.CharField(max_length=255)
-    column_type = models.CharField(max_length=40, db_index=True)
-    settings = models.JSONField(default=dict, blank=True)
-    position = models.PositiveSmallIntegerField(default=0)
-
-    #: Shown in the list view. Long text and files are opened on the record.
-    show_in_list = models.BooleanField(
-        default=True, help_text="Show this column in the table view."
-    )
-    # Retired: not shown in the table, not offered on the form, not deleted.
-    # `show_in_list` only governs the table — a long description belongs on the
-    # form but not in a cell — so hiding a column everywhere needs its own
-    # switch. Values already recorded stay in the record untouched, which is
-    # why this is a flag rather than a deletion.
-    is_hidden = models.BooleanField(default=False, db_index=True)
-
-    class Meta:
-        ordering = ["position", "id"]
-        constraints = [
-            models.UniqueConstraint(fields=["board", "monday_id"], name="unique_column_per_board")
-        ]
-
-    def __str__(self):
-        return f"{self.board.name} · {self.title}"
-
-    @property
-    def choices(self) -> list[dict]:
-        """Label set for status and dropdown columns, in monday's own order."""
-        settings = self.settings or {}
-        if self.column_type == "status":
-            labels = settings.get("labels") or {}
-            order = settings.get("labels_positions_v2") or {}
-            items = [
-                {"value": key, "label": text}
-                for key, text in labels.items()
-                if isinstance(text, str) and text.strip()
-            ]
-            items.sort(key=lambda item: order.get(item["value"], 999))
-            return items
-        if self.column_type == "dropdown":
-            labels = settings.get("labels") or []
-            return [
-                {"value": str(entry.get("id")), "label": entry.get("name", "")}
-                for entry in labels
-                if isinstance(entry, dict)
-            ]
-        return []
-
-
-class Record(TimeStampedModel):
-    """
-    One row on a board — a monday item, or a subitem of one.
-
-    `values` is keyed by monday column id, so a record survives a column being
-    renamed and can be pushed back to monday without translation.
-    """
-
-    board = models.ForeignKey(Board, related_name="records", on_delete=models.CASCADE)
-    monday_id = models.CharField(max_length=32, blank=True, db_index=True)
-    name = models.CharField(max_length=500)
-    group_id = models.CharField(max_length=64, blank=True, db_index=True)
-    parent_record = models.ForeignKey(
-        "self", null=True, blank=True, on_delete=models.CASCADE, related_name="subitems"
-    )
-
-    values = models.JSONField(default=dict, blank=True)
-
-    #: Set when a record is created here and has not yet been pushed to monday.
+    receipts = models.JSONField(default=list, blank=True)
     country = country_field()
     office = models.ForeignKey(
         "operations.Office",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
-        related_name="records",
-        help_text="Which office this belongs to, where that is narrower than the country.",
+        related_name="expenses",
+        help_text="Which office it belongs to, where that is narrower than the country.",
     )
-    is_local = models.BooleanField(default=False, db_index=True)
-
-    # Who entered it. Set from the session when the record is created and never
-    # editable: an attribution somebody can type is not an attribution. Kept if
-    # the account is later removed, so the trail survives the person leaving.
+    # Who entered it. Set from the session and never editable: an attribution
+    # somebody can type is not an attribution.
     created_by = models.ForeignKey(
         User,
         null=True,
         blank=True,
         editable=False,
         on_delete=models.SET_NULL,
-        related_name="board_records",
+        related_name="expenses_entered",
     )
-    created_by_name = models.CharField(max_length=150, blank=True, editable=False)
-    monday_updated_at = models.DateTimeField(null=True, blank=True)
-    synced_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ["-monday_updated_at", "-created_at"]
-        indexes = [models.Index(fields=["board", "group_id"])]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["board", "monday_id"],
-                condition=models.Q(monday_id__gt=""),
-                name="unique_record_per_board",
-            )
-        ]
+        ordering = ["-incurred_on", "-id"]
+
+    def __str__(self):
+        return self.name
+
+
+class Grant(TimeStampedModel):
+    """A grant the Foundation is pursuing, from first sight to the final report."""
+
+    class Stage(models.TextChoices):
+        IDENTIFIED = "identified", "Identified"
+        ELIGIBILITY = "eligibility", "Checking eligibility"
+        DRAFTING = "drafting", "Drafting"
+        SUBMITTED = "submitted", "Submitted"
+        REVIEW = "review", "Under review"
+        AWARDED = "awarded", "Awarded"
+        DECLINED = "declined", "Declined"
+        REPORTING = "reporting", "Reporting"
+        CLOSED = "closed", "Closed"
+
+    name = models.CharField(max_length=300, help_text="The grant, or the call it answers.")
+    funder = models.CharField(max_length=200, blank=True, db_index=True)
+    stage = models.CharField(
+        max_length=20, choices=Stage.choices, default=Stage.IDENTIFIED, db_index=True
+    )
+    deadline = models.DateField(null=True, blank=True, db_index=True)
+    amount_requested = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    amount_awarded = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=3, blank=True, help_text="e.g. USD.")
+    submitted_on = models.DateField(null=True, blank=True)
+    decision_on = models.DateField(null=True, blank=True)
+    report_due = models.DateField(null=True, blank=True)
+    lead = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="grants_led"
+    )
+    programme = models.CharField(max_length=200, blank=True, help_text="What it would fund.")
+    what_it_funds = models.CharField(max_length=300, blank=True)
+    typical_award = models.CharField(max_length=120, blank=True)
+    contact = models.CharField(max_length=200, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    website = models.URLField(max_length=500, blank=True)
+    document = models.URLField(max_length=500, blank=True, help_text="The proposal itself.")
+    document_link = models.URLField(max_length=500, blank=True)
+    notes = models.TextField(blank=True)
+    country = country_field()
+
+    class Meta:
+        ordering = ["deadline", "-id"]
 
     def __str__(self):
         return self.name
@@ -404,9 +306,7 @@ class ExpenseLine(models.Model):
     with them, and the disagreement is always found late.
     """
 
-    record = models.ForeignKey(
-        Record, on_delete=models.CASCADE, related_name="expense_lines"
-    )
+    expense = models.ForeignKey(Expense, on_delete=models.CASCADE, related_name="lines")
     name = models.CharField(max_length=200)
     incurred_on = models.DateField()
     amount = models.DecimalField(max_digits=14, decimal_places=2)
@@ -464,7 +364,7 @@ class Invoice(TimeStampedModel):
     # mistake must not also delete the bill it was entered against. The
     # invoice goes back to outstanding, which is the truth at that point.
     expense = models.ForeignKey(
-        Record,
+        Expense,
         null=True,
         blank=True,
         on_delete=models.SET_NULL,

@@ -3,7 +3,7 @@
 from django.test import TestCase
 
 from core.reports import Report, RecordReport, record_to_csv
-from operations.models import Board, BoardColumn, Record
+from operations.models import Expense
 from operations.views import _expense_options
 
 
@@ -48,12 +48,8 @@ class ExportCurrencyTests(TestCase):
 
 class ExpensePickerTests(TestCase):
     def test_label_has_currency(self):
-        b = Board.objects.create(monday_id="1", slug="expenses", name="Expenses")
-        for mid, title in (("amt", "Amount"), ("cur", "Currency"), ("dt", "Date Incurred")):
-            BoardColumn.objects.create(board=b, monday_id=mid, title=title, column_type="text")
-        Record.objects.create(board=b, name="Corporate Filings",
-                              values={"amt": "125", "cur": "USD — United States", "dt": "2025-10-05"})
-        Record.objects.create(board=b, name="NIRA", values={"amt": "1000000", "dt": "2026-09-07"})
+        Expense.objects.create(name="Corporate Filings", amount=125, currency="USD", incurred_on="2025-10-05")
+        Expense.objects.create(name="NIRA", amount=1000000, incurred_on="2026-09-07")
         labels = {o["label"] for o in _expense_options()}
         self.assertIn("Corporate Filings — 2025-10-05 — USD 125.00", labels)
         self.assertIn("NIRA — 2026-09-07 — 1,000,000.00", labels)

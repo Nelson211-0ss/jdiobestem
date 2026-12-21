@@ -38,7 +38,8 @@ router.register("pairings", admin_views.MentorshipPairingViewSet, basename="pair
 router.register("projects", admin_views.ScienceFairProjectViewSet, basename="project")
 router.register("project-awards", admin_views.ProjectAwardViewSet, basename="project-award")
 router.register("users", admin_views.UserViewSet, basename="user")
-router.register("boards", operations_views.BoardViewSet, basename="board")
+router.register("expenses", operations_views.ExpenseViewSet, basename="expense")
+router.register("grants", operations_views.GrantViewSet, basename="grant")
 router.register("countries", operations_views.OperatingCountryViewSet, basename="country")
 router.register("offices", operations_views.OfficeViewSet, basename="office")
 router.register(
@@ -114,35 +115,8 @@ urlpatterns = [
     path("admin/users/<int:pk>/active/", access_api.set_account_active, name="user-set-active"),
     path("admin/users/<int:pk>/sign-out/", access_api.sign_out_account, name="user-sign-out"),
     path("admin/", include(router.urls)),
-    path("admin/board-index/", operations_views.board_index, name="board-index"),
     path("admin/options/", operations_views.option_lists, name="options"),
     path("admin/users/<int:pk>/access/", access_api.user_access, name="user-access"),
     path("admin/users/<int:pk>/access/update/", access_api.update_user_access, name="user-access-update"),
     path("admin/users/<int:pk>/password/", access_api.set_user_password, name="user-set-password"),
-    path(
-        "admin/boards/<str:board_monday_id>/records/",
-        operations_views.RecordViewSet.as_view({"get": "list", "post": "create"}),
-        name="record-list",
-    ),
-    # RecordViewSet is mounted by hand rather than through the router, so the
-    # export action it inherits needs its own path or it has no URL at all.
-    path(
-        "admin/boards/<str:board_monday_id>/records/export/",
-        operations_views.RecordViewSet.as_view({"get": "export"}),
-        name="record-export",
-    ),
-    # One board record as a document. `<int:pk>` cannot match "export", so the
-    # list export above and this cannot shadow each other.
-    path(
-        "admin/boards/<str:board_monday_id>/records/<int:pk>/export/",
-        operations_views.RecordViewSet.as_view({"get": "export_record"}),
-        name="record-detail-export",
-    ),
-    path(
-        "admin/boards/<str:board_monday_id>/records/<int:pk>/",
-        operations_views.RecordViewSet.as_view(
-            {"get": "retrieve", "patch": "partial_update", "put": "update", "delete": "destroy"}
-        ),
-        name="record-detail",
-    ),
 ]

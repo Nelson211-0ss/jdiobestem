@@ -40,6 +40,25 @@ function displayValue(field: Field, record: Record<string, unknown>): unknown {
   return raw;
 }
 
+/** The entries of a compound expense: what, when, how much. */
+function entries(value: unknown, currency: string): React.ReactNode {
+  const rows = Array.isArray(value)
+    ? (value as { name?: string; incurred_on?: string; amount?: string | number }[])
+    : [];
+  if (!rows.length) return <span className="font-normal text-muted-foreground">&mdash;</span>;
+  return (
+    <ul className="space-y-1">
+      {rows.map((row, index) => (
+        <li key={index} className="flex flex-wrap gap-x-3">
+          <span>{row.name}</span>
+          <span className="font-normal text-muted-foreground">{row.incurred_on}</span>
+          <span className="tabular">{formatAmount(Number(row.amount) || 0, currency)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * An attached file, shown rather than named.
  *
@@ -215,6 +234,9 @@ export default function ResourceDetail({
           // The heading already says it. A "Student name" row under a page
           // titled with the student's name is the same words twice.
           .filter((f) => f.name !== (resource.titleField ?? ''))
+          .filter(
+            (f) => !f.showWhen || String(record[f.showWhen.field] ?? '') === f.showWhen.value
+          )
           .map((field) => (
             <DetailTableRow
               key={field.name}
@@ -224,6 +246,8 @@ export default function ResourceDetail({
             >
               {field.name === 'action_display' && record[field.name] ? (
                 <Badge variant="secondary">{String(record[field.name])}</Badge>
+              ) : field.type === 'expenseLines' ? (
+                entries(record[field.name], currencyOf(record))
               ) : field.type === 'uploads' ? (
                 // Every file, not a count: the reason to open a payment is
                 // usually to look at the receipt.

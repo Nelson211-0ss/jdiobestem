@@ -40,7 +40,8 @@ RESOURCE_LABELS = {
     "pairings": "Mentorship pairings",
     "projects": "Student projects",
     "project-awards": "Project awards",
-    "boards": "Operations boards",
+    "expenses": "Expenses",
+    "grants": "Grants",
     "countries": "Countries",
     "offices": "Offices",
     "documents": "Documents",
@@ -65,7 +66,7 @@ RESOURCE_GROUPS = [
     ),
     ("Giving", ["donations"]),
     ("Programmes", ["cohorts", "mentors", "mentees", "pairings", "projects", "project-awards"]),
-    ("Operations", ["boards", "countries", "offices", "documents", "document-editions"]),
+    ("Operations", ["expenses", "grants", "countries", "offices", "documents", "document-editions"]),
     (
         "Website content",
         ["news", "team", "magazine", "stats", "programmes", "page-blocks", "newsletters", "job-postings"],
