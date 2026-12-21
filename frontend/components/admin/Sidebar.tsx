@@ -34,6 +34,7 @@ const PARENT_ICON: Record<string, string> = {
   Hiring: 'Briefcase',
   Volunteers: 'HeartHandshake',
   Scholarships: 'GraduationCap',
+  Mentorship: 'Users',
 };
 
 const SECTION_ORDER: Resource['group'][] = [

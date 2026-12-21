@@ -142,7 +142,7 @@ export default function ResourceForm({
   const [values, setValues] = useState<Values>(() => {
     const initial: Values = {};
     for (const field of resource.fields) {
-      const raw = record?.[field.name];
+      const raw = record ? record[field.name] : field.default;
       initial[field.name] =
         raw ??
         (field.type === 'boolean'

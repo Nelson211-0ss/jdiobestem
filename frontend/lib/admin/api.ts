@@ -113,6 +113,10 @@ export type OptionLists = {
   classes: { value: string; label: string; school: string }[];
   /** Bursary terms a payment can settle. */
   terms: { value: string; label: string }[];
+  /** The mentors, mentees and cohorts a pairing joins. */
+  mentors: { value: string; label: string }[];
+  mentees: { value: string; label: string }[];
+  cohorts: { value: string; label: string }[];
   /** People, for a field naming one — a manager is a team member. */
   team: { value: string; label: string }[];
 };
@@ -122,6 +126,7 @@ const NO_OPTIONS: OptionLists = {
   countries: [], staff_scopes: [], currencies: [], offices: [],
   countryIds: [], documents: [], staff: [], projects: [], scholarships: [], schools: [],
   terms: [], team: [], expenses: [], periods: [], classes: [],
+  mentors: [], mentees: [], cohorts: [],
 };
 
 /**

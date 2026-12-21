@@ -14,7 +14,7 @@ from django.contrib.auth.models import User
 from documents.models import Document
 from scholarships.models import Scholarship, ScholarshipTerm
 from content_cms.models import TeamMember
-from programmes.models import School, ScienceFairProject
+from programmes.models import Cohort, Mentee, Mentor, School, ScienceFairProject
 
 from api.permissions import IsStaff, ResourcePermission
 
@@ -479,6 +479,18 @@ def option_lists(request):
         "team": lambda: [
             {"value": str(t.pk), "label": f"{t.name} — {t.role}"[:140]}
             for t in TeamMember.objects.order_by("name")
+        ],
+        # The three sides of a mentorship pairing.
+        "mentors": lambda: [
+            {"value": str(m.pk), "label": f"{m.name}{f' — {m.profession}' if m.profession else ''}"[:140]}
+            for m in Mentor.objects.order_by("name")
+        ],
+        "mentees": lambda: [
+            {"value": str(m.pk), "label": f"{m.name}{f' ({m.school.name})' if m.school_id else ''}"[:140]}
+            for m in Mentee.objects.select_related("school").order_by("name")
+        ],
+        "cohorts": lambda: [
+            {"value": str(c.pk), "label": c.name} for c in Cohort.objects.order_by("-starts_on", "name")
         ],
         "projects": lambda: [
             {"value": str(p.pk), "label": f"{p.title} — {p.school.name}"[:120]}
