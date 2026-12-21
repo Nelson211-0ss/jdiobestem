@@ -2092,6 +2092,38 @@ function optionsFor(
   return options.countries;
 }
 
+/** Which option list (by its key in OptionLists) feeds each field source. */
+const LIST_FOR_SOURCE: Record<OptionSource, string> = {
+  country: 'countries',
+  currency: 'currencies',
+  countryId: 'countryIds',
+  office: 'offices',
+  document: 'documents',
+  staff: 'staff',
+  project: 'projects',
+  scholarship: 'scholarships',
+  school: 'schools',
+  term: 'terms',
+  team: 'team',
+  expense: 'expenses',
+  period: 'periods',
+  schoolClass: 'classes',
+  board: 'boards',
+};
+
+/**
+ * The option lists a page actually needs: the filters' for a list page, the
+ * fields' for a record or a form. Asking for only these keeps a page from
+ * downloading every school, bursary and staff account to draw one select.
+ */
+export function optionListsFor(resource: Resource, part: 'filters' | 'fields'): string[] {
+  const used = (part === 'filters' ? resource.filters ?? [] : resource.fields)
+    .map((f) => f.source)
+    .filter((source): source is OptionSource => Boolean(source))
+    .map((source) => LIST_FOR_SOURCE[source]);
+  return [...new Set(used)];
+}
+
 /** Substitute the data-driven options into a resource's fields. */
 export function withOptions(
   resource: Resource,

@@ -10,7 +10,7 @@ from django.contrib.auth import authenticate
 import django_filters
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -262,94 +262,112 @@ def me(request):
 # ---------------------------------------------------------------- overview
 
 
-def _schools_by_country(user):
-    """
-    Schools per country, for the map on the overview.
+COUNTRIES = (("UG", "Uganda"), ("SS", "South Sudan"), ("US", "United States"))
 
-    They used to be counted by reading a monday board's Country column. They
-    are a table now, so this reads the table — through the same policy scope as
-    everything else, so a country-scoped person is not shown totals for rows
-    they could not open.
-    """
-    from accounts import policy
-    from programmes.models import School
 
-    if not policy.can(user, "schools", "view"):
-        return {"UG": 0, "SS": 0, "US": 0}
+def _inbox(user):
+    """What is waiting: new submissions per queue, through the same scope."""
 
-    visible = policy.scope(user, School.objects.all(), "schools")
-    return {
-        code: visible.filter(country=code).count() for code in ("UG", "SS", "US")
+    def waiting(model, resource):
+        if not policy.can(user, resource, "view"):
+            return 0
+        return policy.scope(user, model.objects.all(), resource).filter(status="new").count()
+
+    counts = {
+        "volunteers": waiting(VolunteerApplication, "volunteers"),
+        "contact": waiting(ContactMessage, "contact-messages"),
+        "proposals": waiting(ProjectProposal, "proposals"),
     }
+    counts["total"] = sum(counts.values())
+    return counts
+
+
+@api_view(["GET"])
+@permission_classes([IsStaff])
+def inbox(request):
+    """Just the waiting counts, for the bell in the header of every page.
+
+    Kept apart from `stats` so drawing the header does not run the whole
+    overview's worth of queries on every page.
+    """
+    return Response(_inbox(request.user))
 
 
 @api_view(["GET"])
 @permission_classes([IsStaff])
 def stats(request):
-    """Counts for the dashboard overview, in one round trip."""
+    """Counts for the dashboard overview, in one round trip.
+
+    Each table is read once, with every figure it contributes (a total, a
+    filtered total, one per country) taken as conditional counts in the same
+    query, rather than one COUNT per figure.
+    """
     from scholarships.models import Scholarship
 
     now = timezone.now()
     last_30 = now - timezone.timedelta(days=30)
+    user = request.user
 
-    can_see_giving = policy.can(request.user, "donations", "view")
+    can_see_giving = policy.can(user, "donations", "view")
     succeeded = Donation.objects.filter(status=Donation.DonationStatus.SUCCEEDED)
     if not can_see_giving:
         succeeded = succeeded.none()
-    given_total = succeeded.aggregate(total=Sum("amount_cents"))["total"] or 0
-    given_30 = succeeded.filter(created_at__gte=last_30).aggregate(total=Sum("amount_cents"))["total"] or 0
+    giving = succeeded.aggregate(
+        total=Sum("amount_cents"),
+        total_30=Sum("amount_cents", filter=Q(created_at__gte=last_30)),
+        count=Count("id"),
+        count_30=Count("id", filter=Q(created_at__gte=last_30)),
+    )
 
-    user = request.user
-
-    def visible(model, resource):
-        return policy.scope(user, model.objects.all(), resource)
-
-    def needs_attention(model, resource):
+    def tally(model, resource, base=None, by_country=False):
+        """Count rows this person can see: in total, and per country if asked."""
+        empty = {"all": 0, **({code: 0 for code, _ in COUNTRIES} if by_country else {})}
         if not policy.can(user, resource, "view"):
-            return 0
-        return visible(model, resource).filter(status="new").count()
+            return empty
+        rows = policy.scope(user, model.objects.all(), resource)
+        if base is not None:
+            rows = rows.filter(base)
+        figures = {"all": Count("id")}
+        if by_country:
+            figures.update({code: Count("id", filter=Q(country=code)) for code, _ in COUNTRIES})
+        return rows.aggregate(**figures)
 
-    def counted(model, resource, **filters):
-        if not policy.can(user, resource, "view"):
-            return 0
-        return visible(model, resource).filter(**filters).count()
+    volunteers = tally(VolunteerApplication, "volunteers", by_country=True)
+    mentors = tally(Mentor, "mentors", Q(is_active=True), by_country=True)
+    mentees = tally(Mentee, "mentees", Q(is_active=True), by_country=True)
+    projects = tally(ScienceFairProject, "projects", by_country=True)
+    scholarships = tally(Scholarship, "scholarships", by_country=True)
+    schools = tally(School, "schools", by_country=True)
+    news = tally(NewsStory, "news")
+    news_published = tally(NewsStory, "news", Q(is_published=True))
 
     return Response(
         {
-            "inbox": {
-                "volunteers": needs_attention(VolunteerApplication, "volunteers"),
-                "contact": needs_attention(ContactMessage, "contact-messages"),
-                "proposals": needs_attention(ProjectProposal, "proposals"),
-                "total": (
-                    needs_attention(VolunteerApplication, "volunteers")
-                    + needs_attention(ContactMessage, "contact-messages")
-                    + needs_attention(ProjectProposal, "proposals")
-                ),
-            },
+            "inbox": _inbox(user),
             "totals": {
-                "volunteers": counted(VolunteerApplication, "volunteers"),
-                "contact": counted(ContactMessage, "contact-messages"),
-                "proposals": counted(ProjectProposal, "proposals"),
-                "subscribers": counted(NewsletterSubscriber, "subscribers", status="subscribed"),
-                "mentors": counted(Mentor, "mentors", is_active=True),
-                "mentees": counted(Mentee, "mentees", is_active=True),
-                "pairings": counted(MentorshipPairing, "pairings", status="active"),
-                "projects": counted(ScienceFairProject, "projects"),
-                "schools": counted(School, "schools"),
-                "scholarships": counted(Scholarship, "scholarships"),
-                "news": counted(NewsStory, "news"),
-                "news_published": counted(NewsStory, "news", is_published=True),
-                "team": counted(TeamMember, "team", is_published=True),
-                "issues": counted(MagazineIssue, "magazine"),
+                "volunteers": volunteers["all"],
+                "contact": tally(ContactMessage, "contact-messages")["all"],
+                "proposals": tally(ProjectProposal, "proposals")["all"],
+                "subscribers": tally(NewsletterSubscriber, "subscribers", Q(status="subscribed"))["all"],
+                "mentors": mentors["all"],
+                "mentees": mentees["all"],
+                "pairings": tally(MentorshipPairing, "pairings", Q(status="active"))["all"],
+                "projects": projects["all"],
+                "schools": schools["all"],
+                "scholarships": scholarships["all"],
+                "news": news["all"],
+                "news_published": news_published["all"],
+                "team": tally(TeamMember, "team", Q(is_published=True))["all"],
+                "issues": tally(MagazineIssue, "magazine")["all"],
             },
             "giving": {
-                "total_cents": given_total,
-                "last_30_cents": given_30,
-                "count": succeeded.count(),
-                "count_30": succeeded.filter(created_at__gte=last_30).count(),
+                "total_cents": giving["total"] or 0,
+                "last_30_cents": giving["total_30"] or 0,
+                "count": giving["count"],
+                "count_30": giving["count_30"],
                 "currency": (succeeded.values_list("currency", flat=True).first() or "usd").upper(),
             },
-            "schools_by_country": _schools_by_country(request.user),
+            "schools_by_country": {code: schools[code] for code, _ in COUNTRIES},
             # Per-country figures for the map on the overview. Counted through
             # the same scope as everything else, so a country-scoped user does
             # not see totals for rows they cannot open.
@@ -357,22 +375,23 @@ def stats(request):
                 {
                     "code": code,
                     "label": label,
-                    "mentees": counted(Mentee, "mentees", country=code, is_active=True),
-                    "mentors": counted(Mentor, "mentors", country=code, is_active=True),
-                    "projects": counted(ScienceFairProject, "projects", country=code),
-                    "volunteers": counted(VolunteerApplication, "volunteers", country=code),
-                    "scholarships": counted(Scholarship, "scholarships", country=code),
+                    "mentees": mentees[code],
+                    "mentors": mentors[code],
+                    "projects": projects[code],
+                    "volunteers": volunteers[code],
+                    "scholarships": scholarships[code],
                 }
-                for code, label in (("UG", "Uganda"), ("SS", "South Sudan"), ("US", "United States"))
+                for code, label in COUNTRIES
             ],
             "volunteers_by_interest": list(
-                visible(VolunteerApplication, "volunteers").values("interest")
+                policy.scope(user, VolunteerApplication.objects.all(), "volunteers").values("interest")
                 .annotate(count=Count("id"))
                 .order_by("-count")
-            ),
+            ) if policy.can(user, "volunteers", "view") else [],
             "projects_by_stage": list(
-                visible(ScienceFairProject, "projects").values("stage").annotate(count=Count("id")).order_by("-count")
-            ),
+                policy.scope(user, ScienceFairProject.objects.all(), "projects")
+                .values("stage").annotate(count=Count("id")).order_by("-count")
+            ) if policy.can(user, "projects", "view") else [],
         }
     )
 

@@ -32,32 +32,30 @@ const THEME_SCRIPT = `(function(){try{var s=localStorage.getItem('jdiobe-admin-t
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const identity = await getIdentity();
 
-  // The operations boards live in the navigation now, so they are fetched once
-  // per render here rather than by every page that draws the sidebar.
+  // Everything the frame needs: the boards for the navigation, what is waiting
+  // for the bell, and the latest activity. Fetched together, since none of
+  // them depends on another, and the bell asks only for its own counts rather
+  // than the whole overview.
   let boardIndex: BoardIndex = { categories: [] };
-  if (identity && can(identity, 'boards', 'view')) {
-    boardIndex = await api.get<BoardIndex>('/admin/board-index/').catch(() => ({ categories: [] }));
-  }
-
-  // What is waiting, and what has just happened. Fetched here rather than on
-  // the overview, because the bell is in the header of every page and a count
-  // that is only right on one screen is worse than no count at all.
   let queues: Queue[] = [];
   let entries: Entry[] = [];
   if (identity) {
-    const [stats, log] = await Promise.all([
-      api.get<{ inbox: Record<string, number> }>('/admin/stats/').catch(() => null),
+    const [boards, inbox, log] = await Promise.all([
+      can(identity, 'boards', 'view')
+        ? api.get<BoardIndex>('/admin/board-index/').catch(() => null)
+        : null,
+      api.get<Record<string, number>>('/inbox/').catch(() => null),
       can(identity, 'activity', 'view')
         ? api.get<Page<Record<string, unknown>>>('/admin/activity/?page=1').catch(() => null)
         : null,
     ]);
-
-    if (stats?.inbox) {
+    if (boards) boardIndex = boards;
+    if (inbox) {
       queues = (
         [
-          ['volunteers', 'Volunteers waiting', stats.inbox.volunteers],
-          ['contact-messages', 'Contact messages', stats.inbox.contact],
-          ['proposals', 'Science Fair registrations', stats.inbox.proposals],
+          ['volunteers', 'Volunteers waiting', inbox.volunteers],
+          ['contact-messages', 'Contact messages', inbox.contact],
+          ['proposals', 'Science Fair registrations', inbox.proposals],
         ] as const
       )
         .filter(([key]) => can(identity, key, 'view'))

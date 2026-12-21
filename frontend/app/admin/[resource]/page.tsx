@@ -8,7 +8,7 @@ import ExportMenu from '@/components/admin/ExportMenu';
 import { ListCard, ListHeader } from '@/components/admin/Shell';
 import StripeSyncButton from '@/components/admin/StripeSyncButton';
 import { api, can, getIdentity, getOptionLists, type Page } from '@/lib/admin/api';
-import { RESOURCE_BY_KEY, withOptions } from '@/lib/admin/resources';
+import { RESOURCE_BY_KEY, optionListsFor, withOptions } from '@/lib/admin/resources';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,10 @@ export default async function ResourceListPage({
   const base = RESOURCE_BY_KEY[key];
   if (!base) notFound();
 
-  const [identity, options] = await Promise.all([getIdentity(), getOptionLists()]);
+  const [identity, options] = await Promise.all([
+    getIdentity(),
+    getOptionLists(optionListsFor(base, 'filters')),
+  ]);
   const resource = withOptions(base, options);
   if (!identity) return null;
 

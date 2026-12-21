@@ -11,7 +11,7 @@ import RelatedRecords from '@/components/admin/RelatedRecords';
 import ResourceDetail from '@/components/admin/ResourceDetail';
 import { FormShell } from '@/components/admin/Shell';
 import { api, can, getIdentity, getOptionLists } from '@/lib/admin/api';
-import { RESOURCE_BY_KEY, relatedFor, withOptions } from '@/lib/admin/resources';
+import { RESOURCE_BY_KEY, relatedFor, optionListsFor, withOptions } from '@/lib/admin/resources';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +27,10 @@ export default async function ResourceDetailPage({
   // "where does a term go" instead of two that disagree.
   if (!base || base.detailsAt) notFound();
 
-  const [identity, options] = await Promise.all([getIdentity(), getOptionLists()]);
+  const [identity, options] = await Promise.all([
+    getIdentity(),
+    getOptionLists(optionListsFor(base, 'fields')),
+  ]);
   const resource = withOptions(base, options);
   if (!identity || !can(identity, key, 'view')) notFound();
 
