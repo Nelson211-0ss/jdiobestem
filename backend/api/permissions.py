@@ -36,9 +36,8 @@ class IsStaffOrServiceRead(BasePermission):
 
 
 #: What a resource is called when it is said out loud. Only needed where the
-#: key and the word differ — "boards" are pages to everyone who uses them.
+#: key and the word differ.
 RESOURCE_NOUNS = {
-    "boards": "pages",
     "page-blocks": "website copy",
     "scholarships": "bursaries",
     "school-payment-details": "school payment details",

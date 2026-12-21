@@ -2,7 +2,7 @@
 Money in and money out, summarised for the dashboard.
 
 The figures are read from where the Foundation already records them — the
-Expenses and Gifts & Pledges boards, and the donations table — rather than
+expenses and donations tables — rather than
 being kept a second time in a model of their own. A total that is stored
 separately from the rows it came from starts disagreeing with them, and the
 disagreement is always found late.
@@ -13,11 +13,6 @@ Nothing is converted between currencies. An expense in UGX and a donation in
 USD are not comparable without a rate, and inventing one would produce a total
 that looks authoritative and is wrong. So every figure is grouped by its own
 currency and the dashboard shows one currency at a time.
-
-Board columns are found by title rather than by monday's opaque ids, so this
-keeps working if a board is re-imported and the ids change. If a title is
-renamed the series for that board goes quiet rather than reporting a wrong
-number — which is the failure worth having.
 """
 
 from collections import defaultdict
@@ -32,9 +27,8 @@ from accounts import policy
 from api.permissions import IsStaff
 from core.countries import Country
 from donations.models import Donation
-from operations.models import Board, ExchangeRate, Record
+from operations.models import ExchangeRate, Expense
 
-#: Currencies are stored on the boards as "UGX — Uganda"; only the code matters.
 def shift_month(value: date, months: int) -> date:
     """The first of the month `months` away from `value`.
 
@@ -105,78 +99,37 @@ def financial_year_range(label: str, start_month: int) -> str:
     return f"{start:%b %Y} – {end:%b %Y}"
 
 
-def currency_code(value: str) -> str:
-    if not value:
-        return ""
-    return str(value).split("—")[0].split("-")[0].strip().upper()[:3]
-
-
-def to_number(value) -> float:
-    if value is None or value == "":
-        return 0.0
-    try:
-        return float(str(value).replace(",", "").strip())
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def columns_by_title(board: Board) -> dict[str, str]:
-    """Title -> monday id, for the columns this board still has."""
-    return {c.title: c.monday_id for c in board.columns.all()}
-
-
-def month_key(value) -> str:
-    """`2026-08` from whatever shape the date arrived in, or '' if unusable."""
-    if not value:
-        return ""
-    text = str(value)[:10]
-    try:
-        date.fromisoformat(text)
-    except ValueError:
-        return ""
-    return text[:7]
-
-
-def rows_from_board(user, name: str, amount_title: str, date_title: str, extra: dict[str, str] | None = None):
-    """Every record on one board, reduced to the fields the dashboard needs."""
-    board = Board.objects.filter(name=name).prefetch_related("columns").first()
-    if not board:
-        return []
-
-    ids = columns_by_title(board)
-    amount_id, date_id = ids.get(amount_title), ids.get(date_title)
-    if not amount_id or not date_id:
-        # A renamed column is reported as no data rather than as a wrong total.
-        return []
-    currency_id = ids.get("Currency")
-
-    wanted = {key: ids.get(title) for key, title in (extra or {}).items()}
-
-    records = policy.scope(
-        user, Record.objects.filter(board=board).select_related("office"), "boards"
+def expense_rows(user):
+    """Every expense this person may see, reduced to what the dashboard needs."""
+    rows = []
+    expenses = policy.scope(
+        user, Expense.objects.select_related("office", "paid_by"), "expenses"
     )
-    out = []
-    for record in records:
-        values = record.values or {}
-        amount = to_number(values.get(amount_id))
+    for expense in expenses:
+        amount = float(expense.amount or 0)
         if not amount:
             continue
-        day = str(values.get(date_id) or "")[:10]
-        row = {
-            "id": record.id,
-            "name": record.name,
-            "amount": amount,
-            "currency": currency_code(values.get(currency_id)) if currency_id else "",
-            "month": month_key(values.get(date_id)),
-            "date": day,
-            "board": board.monday_id,
-            "country": record.country or "",
-            "office": record.office.name if record.office_id else "",
-        }
-        for key, column_id in wanted.items():
-            row[key] = str(values.get(column_id) or "") if column_id else ""
-        out.append(row)
-    return out
+        day = expense.incurred_on.isoformat()
+        rows.append(
+            {
+                "id": expense.id,
+                "name": expense.name,
+                "amount": amount,
+                "currency": (expense.currency or "").upper()[:3],
+                "month": day[:7],
+                "date": day,
+                "country": expense.country or "",
+                "office": expense.office.name if expense.office_id else "",
+                "category": expense.category,
+                "status": expense.get_approval_display(),
+                "paid_by": (
+                    (expense.paid_by.get_full_name() or expense.paid_by.username)
+                    if expense.paid_by_id
+                    else ""
+                ),
+            }
+        )
+    return rows
 
 
 @api_view(["GET"])
@@ -208,13 +161,7 @@ def accounting(request):
         shift_month(first, -n).strftime("%Y-%m") for n in range(1, months_back + 2)
     }
 
-    expenses = rows_from_board(
-        request.user,
-        "Expenses",
-        "Amount",
-        "Date Incurred",
-        {"category": "Category", "status": "Approval Status", "paid_by": "Paid By"},
-    )
+    expenses = expense_rows(request.user)
     # Every gift is in one table now, whether it came through Stripe or was
     # written down after a cheque arrived. A pledge is a promise, so only the
     # banked statuses count as money the Foundation actually has.

@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from accounts import policy
 from content_cms.models import MagazineIssue, NewsStory, TeamMember
 from donations.models import Donation
-from operations.models import Record
+from operations.models import Expense, Grant, Invoice
 from programmes.models import Cohort, Mentee, Mentor, ScienceFairProject
 from submissions.models import (
     ContactMessage,
@@ -34,6 +34,9 @@ TARGETS = [
     ("donations", Donation, "Donation", ["donor_name", "donor_email", "stripe_session_id"], lambda o: f"{o.donor_name or 'Anonymous'} — {o.amount_display}"),
     ("news", NewsStory, "News story", ["title", "excerpt", "body"], lambda o: o.title),
     ("team", TeamMember, "Team member", ["name", "role", "bio"], lambda o: o.name),
+    ("expenses", Expense, "Expense", ["name", "description", "programme"], lambda o: o.name),
+    ("grants", Grant, "Grant", ["name", "funder", "what_it_funds"], lambda o: o.name),
+    ("invoices", Invoice, "Invoice", ["supplier", "number", "description"], lambda o: str(o)),
     ("magazine", MagazineIssue, "Magazine issue", ["name", "label", "summary"], lambda o: o.name),
 ]
 
@@ -70,24 +73,6 @@ def search(request):
                     "id": obj.pk,
                     "title": title_of(obj) or f"#{obj.pk}",
                     "href": f"/admin/{resource}/{obj.pk}",
-                }
-            )
-
-    # Operations boards: one search over every record's name and values.
-    if policy.can(user, "boards", "view") and len(results) < TOTAL_LIMIT:
-        records = (
-            Record.objects.filter(Q(name__icontains=term) | Q(values__icontains=term))
-            .select_related("board")
-            .filter(board__is_visible=True)[: TOTAL_LIMIT - len(results)]
-        )
-        for record in records:
-            results.append(
-                {
-                    "resource": "boards",
-                    "kind": record.board.name,
-                    "id": record.pk,
-                    "title": record.name,
-                    "href": f"/admin/operations/{record.board.slug}/{record.pk}",
                 }
             )
 

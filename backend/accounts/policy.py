@@ -31,7 +31,9 @@ RESOURCES = (
     "cohorts", "mentors", "mentees", "pairings", "projects", "schools",
     "school-payment-details",
     "scholarships", "scholarship-payments", "scholarship-terms",
-    "boards",
+    # Money that has gone out, and grants being pursued.
+    "expenses",
+    "grants",
     "countries",
     "exchange-rates",
     "offices",
@@ -63,11 +65,11 @@ BURSARY_MONEY = ("scholarship-payments",)
 #: editor has no business recording what the Foundation has been billed, and
 #: OPERATIONS is granted to nearly everyone.
 SUPPLIER_MONEY = ("invoices",)
-#: The monday.com operations boards, as one resource. Per-board permissions are
-#: a finer grain than the Foundation has asked for; this is deliberately all or
-#: nothing, and can be split later without changing how the engine works.
+#: Running the Foundation day to day. Expenses and grants carry the access the
+#: operations boards they replaced had, so nobody gains or loses anything when
+#: the boards go; narrowing them is a separate decision.
 OPERATIONS = (
-    "boards", "countries", "offices", "documents", "document-editions",
+    "expenses", "grants", "countries", "offices", "documents", "document-editions",
     # The rates used to convert the accounting figures: operational
     # settings, kept beside the countries whose currencies they are.
     "exchange-rates",
@@ -125,7 +127,6 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
     Role.CONTENT_EDITOR: {
         **{r: ALL_ACTIONS for r in CONTENT},
         "subscribers": READ_ONLY,
-        # The Content & Media Calendar, Campaigns and Events boards are theirs.
         **{r: NO_DELETE for r in OPERATIONS},
     },
     Role.FINANCE: {
@@ -183,7 +184,8 @@ COUNTRY_FIELD = {
     "news": "country",
     "team": "country",
     "magazine": "country",
-    "boards": "country",
+    "expenses": "country",
+    "grants": "country",
     "mentors": "country",
     "mentees": "country",
     "schools": "country",

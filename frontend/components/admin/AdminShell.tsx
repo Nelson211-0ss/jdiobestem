@@ -30,7 +30,6 @@ import Sidebar from './Sidebar';
 import ThemeToggle from './ThemeToggle';
 import { cn } from '@/lib/utils';
 import type { Identity } from '@/lib/admin/api';
-import type { BoardIndex } from '@/lib/admin/boards';
 
 /** Where the rail's state is remembered between visits. */
 const NAV_KEY = 'jdiobe-admin-nav';
@@ -41,13 +40,11 @@ const DESKTOP = '(min-width: 1024px)';
 /** The frame: header, navigation, and the sign-out control. */
 export default function AdminShell({
   identity,
-  boardIndex,
   queues = [],
   entries = [],
   children,
 }: {
   identity: Identity;
-  boardIndex: BoardIndex;
   queues?: Queue[];
   entries?: Entry[];
   children: React.ReactNode;
@@ -86,7 +83,6 @@ export default function AdminShell({
         >
           <Sidebar
             permissions={identity.permissions}
-            boardIndex={boardIndex}
             onNavigate={() => setNavOpen(false)}
           />
         </aside>

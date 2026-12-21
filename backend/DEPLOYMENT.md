@@ -123,14 +123,7 @@ If you copy from macOS, delete the `._*` AppleDouble files tar brings along:
 
 ```bash
 $DC exec web python manage.py seed_countries
-$DC exec web python manage.py import_from_monday --schema-only \
-      --from-file operations/fixtures/board-structures.json
-$DC exec web python manage.py prune_boards
 ```
-
-`prune_boards` matters: the fixture is a faithful monday.com export, so
-re-importing it resurrects the boards the Foundation decided to drop. The
-command re-applies that decision (73 boards → 59). Run it after every import.
 
 ## Secrets
 

@@ -158,56 +158,16 @@ useless in an `<img src>` on the public site.
 generated name (never the uploaded one — user filenames bring path separators
 and collisions with them), and returns the URL.
 
-## Operations boards (migrated from monday.com)
+## Operations and finance
 
-The Foundation is **leaving monday.com**. Postgres is the system of record and
-nothing is ever written back — the import is a migration, run once, not a sync.
+`operations/` holds the countries, offices and exchange rates everything else
+refers to, and the finance records: expenses (with line items for compound
+expenses), invoices, grants and salaries. Each is an ordinary typed table.
 
-The account held **74 boards** (about 50 real ones plus monday's hidden
-"Subitems of X" boards) covering fundraising, finance, programmes, HR,
-governance, marketing and operations. Writing a Django model per board would be
-weeks of work that breaks the next time somebody adds a column, so `operations/`
-mirrors monday's own shape instead:
-
-    Board -> BoardGroup, BoardColumn -> Record(values JSONB, keyed by column)
-
-That means every board works, including ones that did not exist when this was
-written; a new column appears after an import rather than needing a migration;
-and the dashboard renders any board from its column definitions — its table,
-its filters, and its record form are all generated.
-
-Values are JSONB keyed by column id rather than an entity-attribute-value
-table. Postgres queries JSONB well and one record stays one row; EAV would turn
-every list into a pivot.
-
-### Running the migration
-
-    # one personal API token, used once
-    export MONDAY_API_TOKEN=...
-    docker compose exec web python manage.py import_from_monday
-
-    # or without a token, from an export file
-    docker compose exec web python manage.py import_from_monday \
-        --from-file operations/fixtures/monday-export-sample.json
-
-Idempotent — keyed on the monday id, so a re-run updates rather than
-duplicates. Records created in the dashboard (`is_local`) are never touched.
-**Delete `MONDAY_API_TOKEN` once the import is verified.**
-
-### Boards that overlap the typed tables
-
-Some boards cover the same ground as tables the public website writes to. The
-typed table stays the system of record for anything a visitor submits; see
-`OVERLAPS` in `operations/management/commands/import_from_monday.py`.
-
-| Board | Also lives in |
-|---|---|
-| Volunteer Applications, Volunteer registration management | `submissions.VolunteerApplication` |
-| Marketing Contacts | `submissions.NewsletterSubscriber` |
-| Donors | `donations.Donation` (Stripe owns the money itself) |
-| Mentees, Mentors | `programmes.Mentee`, `programmes.Mentor` |
-| Project Proposals | `submissions.ProjectProposal` |
-| Beneficiaries / Students | `programmes.Mentee` |
+The Foundation used monday.com before this dashboard. Its boards were imported
+once and then retired: migration `operations/0018` converted the only records
+that held data (Expenses and Grants) into these tables, and `0019` dropped the
+board tables. Nothing here talks to monday.com.
 
 ## Before this goes to a server
 

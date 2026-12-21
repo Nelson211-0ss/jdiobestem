@@ -7,49 +7,28 @@ import { useEffect, useState } from 'react';
 import Logo from '@/components/Logo';
 import { cn } from '@/lib/utils';
 import { GROUP_ORDER, RESOURCES, type Resource } from '@/lib/admin/resources';
-import type { BoardIndex } from '@/lib/admin/boards';
 import { navIcon } from '@/lib/admin/icons';
 import { ChevronDown } from 'lucide-react';
 
 /**
- * Navigation, built from the resource registry and the operations boards,
- * filtered by what this person may see. A group with nothing visible in it is
- * not drawn at all, so a finance user is never shown an empty "Programmes"
- * heading.
- *
- * The boards are grouped behind expandable rows rather than listed flat —
- * forty-nine of them in one column would bury the rest of the dashboard. The
- * group holding the current page opens itself, so a board is never one click
- * from the nav but invisible in it.
+ * Navigation, built from the resource registry and filtered by what this
+ * person may see. A group with nothing visible in it is not drawn at all, so a
+ * finance user is never shown an empty "Programmes" heading. The group holding
+ * the current page opens itself.
  */
 
 const iconFor = navIcon;
 
-/** Which icon each board category gets, matching its meaning. */
-const CATEGORY_ICON: Record<string, string> = {
-  Fundraising: 'HeartHandshake',
-  Finance: 'Wallet',
-  Programmes: 'Rocket',
-  'People & HR': 'Users',
-  'Compliance & offices': 'ShieldCheck',
-  'Marketing & events': 'Megaphone',
-  Operations: 'Settings2',
-};
-
 /** Icon for a nested resource group, keyed by its `parent` path. */
 const PARENT_ICON: Record<string, string> = {
   Website: 'LayoutTemplate',
-  // Shared with CATEGORY_ICON: this is both a board category and a group
-  // holding the countries, offices and rates, drawn as one row.
   'Compliance & offices': 'ShieldCheck',
-  // Shared with CATEGORY_ICON: People & HR is both a board category and a
-  // group holding the team and what they are paid, drawn as one row.
   'People & HR': 'Users',
   'Website/Newsletter': 'Mail',
   'Website/Hiring': 'Briefcase',
-  // Shared with CATEGORY_ICON: Finance is both a board category and a group
-  // holding Invoices, and the two are drawn as one row.
   Finance: 'Wallet',
+  Fundraising: 'HeartHandshake',
+  'Marketing & events': 'Megaphone',
   Newsletter: 'Mail',
   Documents: 'FileStack',
   Hiring: 'Briefcase',
@@ -57,18 +36,7 @@ const PARENT_ICON: Record<string, string> = {
   Scholarships: 'GraduationCap',
 };
 
-/** Where each board category sits among the existing sections. */
-const CATEGORY_SECTION: Record<string, Resource['group'] | 'Operations'> = {
-  Fundraising: 'Giving',
-  Finance: 'Giving',
-  Programmes: 'Programmes',
-  'People & HR': 'Operations',
-  'Compliance & offices': 'Operations',
-  'Marketing & events': 'Website',
-  Operations: 'Operations',
-};
-
-const SECTION_ORDER: (Resource['group'] | 'Operations')[] = [
+const SECTION_ORDER: Resource['group'][] = [
   'Inbox',
   'Giving',
   'Programmes',
@@ -84,39 +52,27 @@ type Group = {
   path: string;
   children: Resource[];
   groups: Group[];
-  boards?: BoardIndex['categories'][number]['boards'];
 };
 
 export default function Sidebar({
   permissions,
-  boardIndex,
   onNavigate,
 }: {
   permissions: Record<string, string[]>;
-  boardIndex: BoardIndex;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   // `unlisted` resources are reachable but not navigated to: see the note on
   // the field. They are filtered here rather than at each use, so nothing
-  // downstream — the groups, the board merge, the current-page chain — has to
+  // downstream — the groups, the current-page chain — has to
   // know the concept exists.
   const visible = RESOURCES.filter(
     (r) => !r.unlisted && permissions[r.key]?.includes('view')
   );
-  const canSeeBoards = Boolean(permissions.boards?.includes('view'));
 
   const isCurrent = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href);
 
-  /** The board category containing the page currently open, if any. */
-  const currentCategory = boardIndex.categories.find((c) =>
-    c.boards.some((b) =>
-      pathname.startsWith(`/admin/operations/${b.slug || b.monday_id}`)
-    )
-  )?.name;
-
-  /** The parent path holding the page currently open, if any. */
   const currentParent = visible.find(
     (r) => r.parent && pathname.startsWith(`/admin/${r.key}`)
   )?.parent;
@@ -127,7 +83,7 @@ export default function Sidebar({
     path ? path.split('/').map((_, i, all) => all.slice(0, i + 1).join('/')) : [];
 
   const [open, setOpen] = useState<Set<string>>(
-    () => new Set([...chain(currentParent), ...(currentCategory ? [currentCategory] : [])])
+    () => new Set(chain(currentParent))
   );
   const isOpen = (path: string) => open.has(path);
   const toggle = (path: string) =>
@@ -144,10 +100,6 @@ export default function Sidebar({
     });
 
   // Following a link into a group should leave it open behind you.
-  useEffect(() => {
-    if (currentCategory) setOpen((prev) => new Set(prev).add(currentCategory));
-  }, [currentCategory]);
-
   useEffect(() => {
     if (currentParent) setOpen((prev) => new Set([...prev, ...chain(currentParent)]));
     // `chain` is a pure read of its argument; only the path itself matters here.
@@ -171,8 +123,8 @@ export default function Sidebar({
   const Overview = iconFor('LayoutDashboard');
 
   /**
-   * What belongs to one section: the resources shown on their own, the tree of
-   * named groups, and the board categories.
+   * What belongs to one section: the resources shown on their own, and the
+   * tree of named groups.
    *
    * A group's `parent` may be a path, so the tree is built by walking the
    * segments rather than matching one name. Two levels is the limit — the
@@ -202,26 +154,9 @@ export default function Sidebar({
     };
     for (const r of inSection.filter((r) => r.parent)) nodeAt(r.parent as string).children.push(r);
 
-    const categories = canSeeBoards
-      ? boardIndex.categories.filter((c) => CATEGORY_SECTION[c.name] === section)
-      : [];
-
-    // Where a top-level group and a board category share a name, they are one
-    // thing to the person reading the nav: the boards are folded into that
-    // group's children rather than drawn as a second row with the same label.
-    const merged = new Set<string>();
-    for (const group of parents) {
-      const match = categories.find((c) => c.name === group.name);
-      if (match) {
-        group.boards = match.boards;
-        merged.add(match.name);
-      }
-    }
-
     return {
       resources: inSection.filter((r) => !r.parent),
       parents,
-      categories: categories.filter((c) => !merged.has(c.name)),
     };
   };
 
@@ -276,20 +211,6 @@ export default function Sidebar({
         {expanded ? (
           // The rule down the left is what ties the children to their row.
           <div className="ml-5 mt-1.5 space-y-1 border-l border-border/40 pl-3">
-            {(group.boards ?? []).map((board) => {
-              const href = `/admin/operations/${board.slug || board.monday_id}`;
-              return (
-                <Link
-                  key={board.monday_id}
-                  href={href}
-                  onClick={onNavigate}
-                  title={board.name}
-                  className={childClass(pathname.startsWith(href))}
-                >
-                  <span className="truncate">{board.name}</span>
-                </Link>
-              );
-            })}
             {group.children.map((child) => {
               const href = `/admin/${child.key}`;
               return (
@@ -342,8 +263,8 @@ export default function Sidebar({
       </Link>
 
       {SECTION_ORDER.map((section) => {
-        const { resources, parents, categories } = sectionContent(section);
-        if (!resources.length && !parents.length && !categories.length) return null;
+        const { resources, parents } = sectionContent(section);
+        if (!resources.length && !parents.length) return null;
 
         return (
           // The section name is still announced, but no longer printed. Six
@@ -355,8 +276,7 @@ export default function Sidebar({
           <section
             key={section}
             aria-label={section}
-                      >
-            
+          >
             <div className={'space-y-1.5'}>
               {resources.map((r) => {
                 const Icon = iconFor(r.icon);
@@ -375,72 +295,8 @@ export default function Sidebar({
                 );
               })}
 
-                {parents.map((group) => renderGroup(group))}
+              {parents.map((group) => renderGroup(group))}
 
-              {categories.map((category) => {
-                const Icon = iconFor(CATEGORY_ICON[category.name] ?? 'LayoutGrid');
-                const expanded = isOpen(category.name);
-                const holdsCurrent = category.name === currentCategory;
-
-                return (
-                  <div key={category.name}>
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => toggle(category.name)}
-                      className={cn(itemClass(holdsCurrent && !expanded), 'w-full text-left')}
-                    >
-                      <Icon className={iconClass(holdsCurrent)} />
-                      {(
-                        <>
-                          <span className="flex-1 truncate">{category.name}</span>
-                          <span className="text-xs tabular text-muted-foreground">
-                            {category.boards.length}
-                          </span>
-                          <ChevronDown
-                            className={cn(
-                              'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
-                              expanded && 'rotate-180'
-                            )}
-                          />
-                        </>
-                      )}
-                    </button>
-
-                    {expanded ? (
-                      // The rule down the left is what ties the children to
-                      // their parent, as in the reference.
-                      <div className="ml-5 mt-1.5 space-y-1 border-l border-border/40 pl-3">
-                        {category.boards.map((board) => {
-                          const href = `/admin/operations/${board.slug || board.monday_id}`;
-                          const current = pathname.startsWith(href);
-                          return (
-                            <Link
-                              key={board.monday_id}
-                              href={href}
-                              onClick={onNavigate}
-                              title={board.name}
-                              className={cn(
-                                'flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm transition-colors',
-                                current
-                                  ? 'bg-secondary font-semibold text-secondary-foreground'
-                                  : 'text-foreground hover:bg-muted'
-                              )}
-                            >
-                              <span className="truncate">{board.name}</span>
-                              {board.item_count ? (
-                                <span className="shrink-0 text-xs tabular text-muted-foreground">
-                                  {board.item_count}
-                                </span>
-                              ) : null}
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
             </div>
           </section>
         );

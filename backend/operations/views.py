@@ -1,9 +1,8 @@
-"""Board and record endpoints for the dashboard."""
+"""Operations and finance endpoints for the dashboard."""
 
 import django_filters
 from django.db.models import Q
 from django.utils import timezone
-from django.http import Http404
 from activity.recorder import LoggedViewSetMixin
 from core.exporting import ExportableMixin
 from rest_framework import viewsets
@@ -20,160 +19,92 @@ from programmes.models import School, ScienceFairProject
 from api.permissions import IsStaff, ResourcePermission
 
 from .models import (
-    Board,
     ExchangeRate,
+    Expense,
+    Grant,
     Invoice,
     Office,
     OperatingCountry,
-    Record,
     SalaryPayment,
 )
 from .serializers import (
-    BoardDetailSerializer,
-    BoardSerializer,
     ExchangeRateSerializer,
+    ExpenseSerializer,
+    GrantSerializer,
     InvoiceSerializer,
     OfficeSerializer,
     OperatingCountrySerializer,
-    RecordSerializer,
     SalaryPaymentSerializer,
 )
 
 
-class BoardViewSet(viewsets.ReadOnlyModelViewSet):
+class ExpenseFilter(django_filters.FilterSet):
+    incurred_after = django_filters.DateFilter(field_name="incurred_on", lookup_expr="gte")
+    incurred_before = django_filters.DateFilter(field_name="incurred_on", lookup_expr="lte")
 
-    """
-    Boards are read-only here.
+    class Meta:
+        model = Expense
+        fields = ["kind", "category", "approval", "currency", "country", "office", "paid_by"]
 
-    Their structure comes from monday and is rewritten on every sync, so editing
-    a column in the dashboard would be silently undone. Records are editable;
-    the schema is not.
-    """
+
+class ExpenseViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
+    """Money that has gone out. The accounting overview reads this table."""
 
     permission_classes = [ResourcePermission]
-    resource = "boards"
-    queryset = Board.objects.filter(is_visible=True).prefetch_related("columns", "groups")
-    serializer_class = BoardSerializer
-    # Addressed by slug; the monday id still resolves so links kept from
-    # before the rename do not break.
-    lookup_field = "slug"
-    lookup_value_regex = "[^/]+"
-    filterset_fields = ["category"]
-    search_fields = ["name", "description"]
-    ordering = ["category", "name"]
-    pagination_class = None
-
-    def get_object(self):
-        key = self.kwargs[self.lookup_field]
-        board = (
-            self.filter_queryset(self.get_queryset())
-            .filter(Q(slug=key) | Q(monday_id=key))
-            .first()
-        )
-        if board is None:
-            raise Http404("No such board.")
-        self.check_object_permissions(self.request, board)
-        return board
-
-    def get_serializer_class(self):
-        return BoardDetailSerializer if self.action == "retrieve" else BoardSerializer
-
-
-class RecordViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
-    permission_classes = [ResourcePermission]
-    resource = "boards"
-    serializer_class = RecordSerializer
-    search_fields = ["name"]
-    ordering = ["-monday_updated_at", "-created_at"]
-
-    def export_slug(self, request) -> str:
-        """Every board shares the `boards` resource key, so name the file after
-        the board itself — "expenses-2026-09-08.csv", not "boards-..."."""
-        return str(self.kwargs.get("board_monday_id") or "board")
+    resource = "expenses"
+    queryset = Expense.objects.select_related("office", "paid_by", "created_by").prefetch_related("lines")
+    serializer_class = ExpenseSerializer
+    filterset_class = ExpenseFilter
+    search_fields = ["name", "description", "programme", "category"]
+    ordering_fields = ["incurred_on", "amount", "name", "created_at"]
+    ordering = ["-incurred_on", "-id"]
 
     def get_queryset(self):
-        # Either address: the slug the dashboard now uses, or the monday id
-        # that older links and bookmarks still carry.
-        key = self.kwargs.get("board_monday_id")
-        qs = Record.objects.filter(
-            Q(board__slug=key) | Q(board__monday_id=key), parent_record__isnull=True
-        ).select_related("board")
+        from accounts import policy
 
-        group = self.request.query_params.get("group")
-        if group:
-            qs = qs.filter(group_id=group)
-
-        search = self.request.query_params.get("search")
-        if search:
-            # Records are one JSONB row each, so a text match has to cover the
-            # name and the values together.
-            qs = qs.filter(Q(name__icontains=search) | Q(values__icontains=search))
-
-        # Filter on any column: ?col.<monday_column_id>=value
-        for key, value in self.request.query_params.items():
-            if key.startswith("col.") and value:
-                qs = qs.filter(**{f"values__{key[4:]}__icontains": value})
-
-        return qs
-
-    def board_in_scope(self):
-        """The board this request is about, by either address."""
-        key = self.kwargs.get("board_monday_id")
-        return Board.objects.filter(Q(slug=key) | Q(monday_id=key)).first()
-
-    def get_serializer_context(self):
-        # The serializer needs the board to know whether an expense is
-        # compound, and on create there is no instance to read it from.
-        return {**super().get_serializer_context(), "board": self.board_in_scope()}
+        return policy.scope(self.request.user, super().get_queryset(), self.resource)
 
     def perform_create(self, serializer):
-        board = self.board_in_scope()
-        if board is None:
-            raise Http404("No such page.")
-        user = self.request.user
-        # Created here, not yet in monday. The sync command leaves these alone.
-        # The name is stored alongside the reference so the attribution reads
-        # correctly even after an account is deleted.
-        serializer.save(
-            board=board,
-            is_local=True,
-            created_by=user,
-            created_by_name=(user.get_full_name() or user.username) if user else "",
-        )
+        serializer.save(created_by=self.request.user)
+
+    def export_detail_tables(self, obj):
+        """What a compound expense was made of."""
+        lines = list(obj.lines.all())
+        if not lines:
+            return []
+        return [
+            (
+                "Entries",
+                [("name", "What"), ("incurred_on", "Date"), ("amount", "Amount")],
+                [
+                    {
+                        "name": line.name,
+                        "incurred_on": line.incurred_on.strftime("%d %b %Y"),
+                        "amount": line.amount,
+                        "currency": obj.currency,
+                    }
+                    for line in lines
+                ],
+            )
+        ]
 
 
-@api_view(["GET"])
-@permission_classes([IsStaff])
-def board_index(request):
-    """Every visible board, grouped by category, for the dashboard nav."""
-    from accounts import policy
+class GrantViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
+    """Grants the Foundation is pursuing, ordered by what closes next."""
 
-    if not policy.can(request.user, "boards", "view"):
-        return Response({"categories": []})
+    permission_classes = [ResourcePermission]
+    resource = "grants"
+    queryset = Grant.objects.select_related("lead")
+    serializer_class = GrantSerializer
+    filterset_fields = ["stage", "currency", "country", "lead"]
+    search_fields = ["name", "funder", "what_it_funds", "notes", "contact"]
+    ordering_fields = ["deadline", "name", "funder", "amount_requested", "amount_awarded", "created_at"]
+    ordering = ["deadline", "-id"]
 
-    # A page a programme has claimed is read on that programme, so listing it
-    # here as well would be two ways to the same records and a category row
-    # holding one page nobody goes to that way.
-    from content_cms.models import Programme
+    def get_queryset(self):
+        from accounts import policy
 
-    claimed = set(Programme.objects.exclude(board="").values_list("board", flat=True))
-
-    grouped: dict[str, list] = {}
-    boards = Board.objects.filter(is_visible=True).order_by("category", "name")
-    for board in boards:
-        if board.slug in claimed:
-            continue
-        grouped.setdefault(board.get_category_display(), []).append(
-            {
-                "monday_id": board.monday_id,
-                "slug": board.slug,
-                "name": board.name,
-                "description": board.description,
-                "item_count": board.item_count,
-                "synced_at": board.synced_at,
-            }
-        )
-    return Response({"categories": [{"name": k, "boards": v} for k, v in grouped.items()]})
+        return policy.scope(self.request.user, super().get_queryset(), self.resource)
 
 
 class OperatingCountryViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
@@ -262,14 +193,8 @@ class InvoiceViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet)
         expense = obj.expense
         if expense is None:
             return []
-        from api.accounting import currency_code
-
-        by_title = {c.title: c.monday_id for c in expense.board.columns.all()}
-        values = expense.values or {}
-        amount = values.get(by_title["Amount"]) if "Amount" in by_title else None
-        currency = (
-            currency_code(values.get(by_title["Currency"])) if "Currency" in by_title else ""
-        ) or obj.currency
+        amount = expense.amount
+        currency = expense.currency or obj.currency
         return [
             (
                 "Settled by",
@@ -467,28 +392,15 @@ def _period_options():
 def _expense_options():
     """Recent expenses, labelled the way somebody holding the bill would read
     them — what it was, when, and for how much."""
-    board = Board.objects.filter(slug="expenses").prefetch_related("columns").first()
-    if board is None:
-        return []
-    from api.accounting import currency_code, to_number
-
-    by_title = {c.title: c.monday_id for c in board.columns.all()}
-    date_id, amount_id = by_title.get("Date Incurred"), by_title.get("Amount")
-    currency_id = by_title.get("Currency")
     rows = []
-    for record in board.records.order_by("-created_at")[:300]:
-        values = record.values or {}
-        bits = [record.name]
-        when = str(values.get(date_id) or "")[:10] if date_id else ""
-        if when:
-            bits.append(when)
-        spent = values.get(amount_id) if amount_id else None
-        if spent:
-            # `USD 2,867.19`, as the expense reads everywhere else.
-            code = currency_code(values.get(currency_id)) if currency_id else ""
-            figure = f"{to_number(spent):,.2f}"
-            bits.append(f"{code} {figure}" if code else figure)
-        rows.append({"value": str(record.pk), "label": " — ".join(bits)[:140]})
+    for expense in Expense.objects.order_by("-incurred_on", "-id")[:300]:
+        figure = f"{expense.amount:,.2f}"
+        bits = [
+            expense.name,
+            expense.incurred_on.isoformat(),
+            f"{expense.currency} {figure}" if expense.currency else figure,
+        ]
+        rows.append({"value": str(expense.pk), "label": " — ".join(bits)[:140]})
     return rows
 
 
@@ -554,11 +466,6 @@ def option_lists(request):
         # vocabulary as the payment select and drawn from the same place,
         # so the two can never start offering different words.
         "periods": lambda: _period_options(),
-        # The pages a programme's activity can be recorded on.
-        "boards": lambda: [
-            {"value": b.slug, "label": b.name}
-            for b in Board.objects.filter(is_visible=True, is_subitem_board=False).order_by("name")
-        ],
         # What class a student can be in, which depends on the school they
         # are at — see _class_options.
         "classes": lambda: _class_options(),

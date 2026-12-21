@@ -28,6 +28,7 @@ import {
 import { cn } from '@/lib/utils';
 import { specFor, validateValue } from '@/lib/validation';
 import NumberInput from '@/components/ui/number-input';
+import ExpenseLines, { type ExpenseLine } from './ExpenseLines';
 import { DetailRow } from './Shell';
 import PreviewFrame from './PreviewFrame';
 import UploadField from './UploadField';
@@ -143,7 +144,12 @@ export default function ResourceForm({
     for (const field of resource.fields) {
       const raw = record?.[field.name];
       initial[field.name] =
-        raw ?? (field.type === 'boolean' ? false : field.type === 'list' ? [] : '');
+        raw ??
+        (field.type === 'boolean'
+          ? false
+          : field.type === 'list' || field.type === 'expenseLines'
+            ? []
+            : '');
     }
     return initial;
   });
@@ -253,6 +259,16 @@ export default function ResourceForm({
       // rejects the empty string.
       if (field.type === 'number' && value === '') value = null;
       if (field.type === 'date' && value === '') value = null;
+      // A field that is hidden is sent empty, so switching an expense back to
+      // simple drops its lines rather than keeping ones nobody can see.
+      if (field.showWhen && String(values[field.showWhen.field] ?? '') !== field.showWhen.value) {
+        value = field.type === 'expenseLines' || field.type === 'list' ? [] : value;
+      }
+      // On a new record, a select nobody touched is left out rather than sent
+      // empty, so the model's own default applies: an expense starts as
+      // pending, an invoice as received. Sent as "", it is refused as not a
+      // valid choice.
+      if (isNew && field.type === 'select' && value === '') continue;
       payload[field.name] = value;
     }
 
@@ -353,9 +369,14 @@ export default function ResourceForm({
   };
 
   const renderField = (field: Field) => {
+    if (field.showWhen && String(values[field.showWhen.field] ?? '') !== field.showWhen.value) {
+      return null;
+    }
     // Locked once the record exists: shown as its value rather than as a
     // disabled box, because a greyed-out field invites people to try to type
     // in it and then wonder what is broken.
+    // Worked out by the server, so there is nothing to show before it exists.
+    if (field.type === 'readonly' && isNew) return null;
     if (field.type === 'readonly' || (field.lockedAfterCreate && !isNew)) {
       return renderReadonly(field);
     }
@@ -392,7 +413,15 @@ export default function ResourceForm({
               ) : null}
             </Label>
 
-            {field.type === 'list' ? (
+            {field.type === 'expenseLines' ? (
+              <ExpenseLines
+                lines={Array.isArray(value) ? (value as ExpenseLine[]) : []}
+                currency={String(values.currency ?? '')}
+                total={Number(values.amount) || 0}
+                disabled={!canChange}
+                onChange={(lines) => set(field.name, lines)}
+              />
+            ) : field.type === 'list' ? (
               <ListField
                 field={field}
                 rows={Array.isArray(value) ? (value as Record<string, string>[]) : []}

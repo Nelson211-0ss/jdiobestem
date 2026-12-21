@@ -5,7 +5,6 @@ import '@/styles/admin.css';
 import AdminShell from '@/components/admin/AdminShell';
 import type { Entry, Queue } from '@/components/admin/ActivityPanel';
 import { api, can, getIdentity, type Page } from '@/lib/admin/api';
-import type { BoardIndex } from '@/lib/admin/boards';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Jdiobe Dashboard' },
@@ -32,24 +31,18 @@ const THEME_SCRIPT = `(function(){try{var s=localStorage.getItem('jdiobe-admin-t
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const identity = await getIdentity();
 
-  // Everything the frame needs: the boards for the navigation, what is waiting
-  // for the bell, and the latest activity. Fetched together, since none of
-  // them depends on another, and the bell asks only for its own counts rather
-  // than the whole overview.
-  let boardIndex: BoardIndex = { categories: [] };
+  // What the frame needs: what is waiting, for the bell, and the latest
+  // activity. Fetched together, since neither depends on the other, and the
+  // bell asks only for its own counts rather than the whole overview.
   let queues: Queue[] = [];
   let entries: Entry[] = [];
   if (identity) {
-    const [boards, inbox, log] = await Promise.all([
-      can(identity, 'boards', 'view')
-        ? api.get<BoardIndex>('/admin/board-index/').catch(() => null)
-        : null,
+    const [inbox, log] = await Promise.all([
       api.get<Record<string, number>>('/inbox/').catch(() => null),
       can(identity, 'activity', 'view')
         ? api.get<Page<Record<string, unknown>>>('/admin/activity/?page=1').catch(() => null)
         : null,
     ]);
-    if (boards) boardIndex = boards;
     if (inbox) {
       queues = (
         [
@@ -88,7 +81,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <div className="admin-shell">
           <AdminShell
             identity={identity}
-            boardIndex={boardIndex}
             queues={queues}
             entries={entries}
           >

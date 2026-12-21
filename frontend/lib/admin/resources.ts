@@ -23,6 +23,8 @@ export type FieldType =
   | 'upload'
   | 'uploads'
   | 'list'
+  /** The entries a compound expense is made of; see ExpenseLines. */
+  | 'expenseLines'
   | 'readonly';
 
 export type Field = {
@@ -42,8 +44,7 @@ export type Field = {
     | 'team'
     | 'expense'
     | 'period'
-    | 'schoolClass'
-    | 'board';
+    | 'schoolClass';
   label: string;
   type?: FieldType;
   /** Options may carry extra keys — see `narrowBy`. */
@@ -68,6 +69,8 @@ export type Field = {
   addLabel?: string;
   /** Full width in the two-column form grid. */
   wide?: boolean;
+  /** Only offered while another field holds this value, e.g. lines on a compound expense. */
+  showWhen?: { field: string; value: string };
   required?: boolean;
   /**
    * Set once, when the record is created, and shown as text thereafter.
@@ -249,6 +252,48 @@ const ROLE_OPTIONS = [
   'Advisor',
   'Driver',
 ].map((title) => ({ value: title, label: title }));
+
+const EXPENSE_KIND_OPTIONS = [
+  { value: 'simple', label: 'Simple: one amount' },
+  { value: 'compound', label: 'Compound: made of several entries' },
+];
+
+const EXPENSE_CATEGORY_OPTIONS = [
+  'Travel and transport',
+  'Equipment and materials',
+  'Venue and facilities',
+  'Printing and stationery',
+  'Refreshments',
+  'Staff costs',
+  'Utilities and communications',
+  'Other',
+].map((label) => ({ value: label, label }));
+
+const EXPENSE_APPROVAL_OPTIONS = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'paid', label: 'Paid' },
+];
+
+const PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'urgent', label: 'Urgent' },
+];
+
+const GRANT_STAGE_OPTIONS = [
+  { value: 'identified', label: 'Identified' },
+  { value: 'eligibility', label: 'Checking eligibility' },
+  { value: 'drafting', label: 'Drafting' },
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'review', label: 'Under review' },
+  { value: 'awarded', label: 'Awarded' },
+  { value: 'declined', label: 'Declined' },
+  { value: 'reporting', label: 'Reporting' },
+  { value: 'closed', label: 'Closed' },
+];
 
 const INVOICE_STATUS_OPTIONS = [
   { value: 'received', label: 'Received' },
@@ -772,6 +817,55 @@ export const RESOURCES: Resource[] = [
     ],
   },
   {
+    key: 'grants',
+    label: 'Grants',
+    parent: 'Fundraising',
+    singular: 'grant',
+    group: 'Giving',
+    icon: 'Landmark',
+    description:
+      'Grants the Foundation is pursuing, from first sight to the final report: whose it is, when it closes, what was asked for and what was awarded.',
+    titleField: 'name',
+    searchHint: 'grant, funder, what it funds',
+    columns: [
+      { name: 'name', label: 'Grant' },
+      { name: 'funder', label: 'Funder' },
+      { name: 'stage_display', label: 'Stage', badge: true },
+      { name: 'deadline', label: 'Deadline', date: true },
+      { name: 'currency', label: 'Cur.' },
+      { name: 'amount_requested', label: 'Requested', numeric: true },
+      { name: 'amount_awarded', label: 'Awarded', numeric: true },
+    ],
+    filters: [
+      { name: 'stage', label: 'Stage', type: 'select', options: GRANT_STAGE_OPTIONS },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+    ],
+    fields: [
+      { name: 'name', label: 'Grant', type: 'text', required: true, wide: true },
+      { name: 'funder', label: 'Funder', type: 'text' },
+      { name: 'stage', label: 'Stage', type: 'select', options: GRANT_STAGE_OPTIONS },
+      { name: 'deadline', label: 'Deadline', type: 'date' },
+      { name: 'lead', label: 'Lead', type: 'select', options: [], source: 'staff' },
+      { name: 'amount_requested', label: 'Amount requested', type: 'number' },
+      { name: 'amount_awarded', label: 'Amount awarded', type: 'number' },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency' },
+      { name: 'submitted_on', label: 'Submitted on', type: 'date' },
+      { name: 'decision_on', label: 'Decision on', type: 'date' },
+      { name: 'report_due', label: 'Report due', type: 'date' },
+      { name: 'programme', label: 'Programme it would fund', type: 'text' },
+      { name: 'what_it_funds', label: 'What the funder funds', type: 'text', wide: true },
+      { name: 'typical_award', label: 'Typical award', type: 'text' },
+      { name: 'contact', label: 'Contact person', type: 'text' },
+      { name: 'email', label: 'Email', type: 'email' },
+      { name: 'phone', label: 'Phone', type: 'tel' },
+      { name: 'website', label: 'Website', type: 'text' },
+      { name: 'document', label: 'Proposal document', type: 'upload', folder: 'grants', wide: true },
+      { name: 'document_link', label: 'Link to the document', type: 'text', wide: true },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
     key: 'programmes',
     label: 'Programmes',
     singular: 'programme',
@@ -802,11 +896,6 @@ export const RESOURCES: Resource[] = [
       { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
     ],
     fields: [
-      {
-        name: 'board', label: 'Where its work is recorded', type: 'select', options: [], source: 'board',
-        wide: true,
-        help: 'The page that holds activity under this programme. Its records are then read on this page.',
-      },
       { name: 'name', label: 'Programme name', type: 'text', required: true, wide: true },
       { name: 'slug', label: 'Slug', type: 'text', help: 'Left blank, it is made from the name.' },
       { name: 'tagline', label: 'Tagline', type: 'text', wide: true, help: 'The short line under the title on the card.' },
@@ -1407,6 +1496,54 @@ export const RESOURCES: Resource[] = [
       { name: 'order', label: 'Order', type: 'number' },
       { name: 'is_active', label: 'Active', type: 'boolean' },
       { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'expenses',
+    label: 'Expenses',
+    singular: 'expense',
+    group: 'Giving',
+    parent: 'Finance',
+    icon: 'Receipt',
+    description:
+      'Money that has gone out. The accounting figures on the overview are read from here. A compound expense, such as a trip, also lists the entries it was made of.',
+    titleField: 'name',
+    searchHint: 'what it was, description, programme',
+    columns: [
+      { name: 'name', label: 'Expense' },
+      { name: 'incurred_on', label: 'Date', date: true },
+      { name: 'category', label: 'Category' },
+      { name: 'currency', label: 'Cur.' },
+      { name: 'amount', label: 'Amount', numeric: true },
+      { name: 'approval_display', label: 'Approval', badge: true },
+      { name: 'paid_by_name', label: 'Paid by' },
+    ],
+    filters: [
+      { name: 'approval', label: 'Approval', type: 'select', options: EXPENSE_APPROVAL_OPTIONS },
+      { name: 'category', label: 'Category', type: 'select', options: EXPENSE_CATEGORY_OPTIONS },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency' },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+    ],
+    fields: [
+      { name: 'name', label: 'What it was', type: 'text', required: true, wide: true },
+      { name: 'incurred_on', label: 'Date incurred', type: 'date', required: true },
+      { name: 'category', label: 'Category', type: 'select', options: EXPENSE_CATEGORY_OPTIONS },
+      { name: 'amount', label: 'Amount', type: 'number', required: true, help: 'What was spent. For a compound expense, the entries may itemise less than this, never more.' },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency' },
+      { name: 'kind', label: 'Type', type: 'select', options: EXPENSE_KIND_OPTIONS },
+      {
+        name: 'lines', label: 'Entries', type: 'expenseLines', wide: true,
+        showWhen: { field: 'kind', value: 'compound' },
+      },
+      { name: 'paid_by', label: 'Paid by', type: 'select', options: [], source: 'staff' },
+      { name: 'approval', label: 'Approval', type: 'select', options: EXPENSE_APPROVAL_OPTIONS },
+      { name: 'priority', label: 'Priority', type: 'select', options: PRIORITY_OPTIONS },
+      { name: 'programme', label: 'Project or programme', type: 'text' },
+      { name: 'description', label: 'Description', type: 'textarea', wide: true },
+      { name: 'receipts', label: 'Receipts', type: 'uploads', folder: 'receipts', wide: true },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+      { name: 'office', label: 'Office', type: 'select', options: [], source: 'office', narrowBy: 'country', help: 'Narrows to the chosen country.' },
+      { name: 'created_by_name', label: 'Entered by', type: 'readonly' },
     ],
   },
   {
@@ -2070,7 +2207,6 @@ function optionsFor(
     expenses?: { value: string; label: string }[];
     periods?: ({ value: string; label: string } & Record<string, unknown>)[];
     classes?: ({ value: string; label: string } & Record<string, unknown>)[];
-    boards?: { value: string; label: string }[];
   }
 ) {
   if (source === 'currency') return options.currencies;
@@ -2088,7 +2224,6 @@ function optionsFor(
   if (source === 'expense') return options.expenses ?? [];
   if (source === 'period') return options.periods ?? [];
   if (source === 'schoolClass') return options.classes ?? [];
-  if (source === 'board') return options.boards ?? [];
   return options.countries;
 }
 
@@ -2108,7 +2243,6 @@ const LIST_FOR_SOURCE: Record<OptionSource, string> = {
   expense: 'expenses',
   period: 'periods',
   schoolClass: 'classes',
-  board: 'boards',
 };
 
 /**
@@ -2142,7 +2276,6 @@ export function withOptions(
     expenses?: { value: string; label: string }[];
     periods?: ({ value: string; label: string } & Record<string, unknown>)[];
     classes?: ({ value: string; label: string } & Record<string, unknown>)[];
-    boards?: { value: string; label: string }[];
   }
 ): Resource {
   return {

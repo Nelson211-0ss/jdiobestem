@@ -3,61 +3,19 @@ from decimal import Decimal, InvalidOperation
 from rest_framework import serializers
 
 from .models import (
-    Board,
-    BoardColumn,
-    BoardGroup,
     ExchangeRate,
+    Expense,
     ExpenseLine,
+    Grant,
     Invoice,
     Office,
     OperatingCountry,
-    Record,
     SalaryPayment,
 )
 
 
-class BoardColumnSerializer(serializers.ModelSerializer):
-    choices = serializers.ListField(read_only=True)
-
-    class Meta:
-        model = BoardColumn
-        fields = ["id", "monday_id", "title", "column_type", "position", "show_in_list", "choices"]
-
-
-class BoardGroupSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = BoardGroup
-        fields = ["id", "monday_id", "title", "color", "position"]
-
-
-class BoardSerializer(serializers.ModelSerializer):
-    category_display = serializers.CharField(source="get_category_display", read_only=True)
-
-    class Meta:
-        model = Board
-        fields = [
-            "id", "monday_id", "name", "description", "category", "category_display",
-            "is_subitem_board", "is_visible", "item_count", "synced_at",
-        ]
-
-
-class BoardDetailSerializer(BoardSerializer):
-    # Retired columns are left out entirely rather than flagged, so the table,
-    # the form and the filters all stop offering them without any of them
-    # having to know the concept exists.
-    columns = serializers.SerializerMethodField()
-    groups = BoardGroupSerializer(many=True, read_only=True)
-
-    def get_columns(self, obj):
-        live = [c for c in obj.columns.all() if not c.is_hidden]
-        return BoardColumnSerializer(live, many=True).data
-
-    class Meta(BoardSerializer.Meta):
-        fields = BoardSerializer.Meta.fields + ["columns", "groups"]
-
-
 def _to_decimal(value):
-    """A board value as a number, or None when it is not one."""
+    """A value as a number, or None when it is not one."""
     if value in (None, ""):
         return None
     try:
@@ -72,128 +30,80 @@ class ExpenseLineSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "incurred_on", "amount", "order"]
 
 
-class RecordSerializer(serializers.ModelSerializer):
-    group_title = serializers.SerializerMethodField()
+class ExpenseSerializer(serializers.ModelSerializer):
+    kind_display = serializers.CharField(source="get_kind_display", read_only=True)
+    approval_display = serializers.CharField(source="get_approval_display", read_only=True)
+    priority_display = serializers.CharField(source="get_priority_display", read_only=True)
+    paid_by_name = serializers.SerializerMethodField()
     office_name = serializers.CharField(source="office.name", read_only=True, default="")
-    expense_lines = ExpenseLineSerializer(many=True, required=False)
-    # A PDF receipt reads as a file chip unless its first page is rendered.
-    # Only what has already been rendered is looked up here; building is
-    # done on save, so listing a page never waits on a download.
-    file_previews = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
+    lines = ExpenseLineSerializer(many=True, required=False)
 
     class Meta:
-        model = Record
-        fields = [
-            "id", "monday_id", "name", "group_id", "group_title", "values",
-            "country", "office", "office_name", "expense_lines", "file_previews",
-            "is_local", "created_by_name", "monday_updated_at", "created_at", "updated_at",
-        ]
-        read_only_fields = [
-            "monday_id", "created_by_name", "monday_updated_at", "created_at", "updated_at",
-        ]
+        model = Expense
+        fields = "__all__"
 
-    def get_file_previews(self, obj) -> dict:
-        from core.models import FilePreview
+    def get_paid_by_name(self, obj) -> str:
+        return (obj.paid_by.get_full_name() or obj.paid_by.username) if obj.paid_by_id else ""
 
-        urls = []
+    def get_created_by_name(self, obj) -> str:
+        return (obj.created_by.get_full_name() or obj.created_by.username) if obj.created_by_id else ""
 
-        def walk(value):
-            if isinstance(value, dict):
-                for nested in value.values():
-                    walk(nested)
-            elif isinstance(value, (list, tuple)):
-                for nested in value:
-                    walk(nested)
-            elif isinstance(value, str) and value.lower().split("?")[0].endswith(".pdf"):
-                urls.append(value)
-
-        walk(obj.values or {})
-        if not urls:
-            return {}
-        return {
-            row.source: row.image
-            for row in FilePreview.objects.filter(source__in=urls)
-            if row.image
-        }
-
-    def get_group_title(self, obj):
-        group = obj.board.groups.filter(monday_id=obj.group_id).first()
-        return group.title if group else ""
-
-    # --- compound expenses -------------------------------------------------
-    #
-    # A compound expense has no total of its own: it is the sum of its lines,
-    # written back onto the record so everything that reads the board — the
-    # table, the accounting figures, the reports — keeps reading one field and
-    # needs to know nothing about this.
-
-    def _column(self, board, title):
-        return next((c for c in board.columns.all() if c.title == title), None)
-
-    def _is_compound(self, board, values) -> bool:
-        column = self._column(board, "Expense type")
-        if not column:
-            return False
-        chosen = str((values or {}).get(column.monday_id) or "")
-        label = {c["value"]: c["label"] for c in column.choices}.get(chosen, chosen)
-        return label.strip().lower() == "compound"
+    def validate_receipts(self, value):
+        """A single URL is accepted and kept as a one-item list."""
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        return [str(v) for v in (value or []) if str(v).strip()]
 
     def validate(self, attrs):
-        board = (self.instance.board if self.instance else None) or self.context.get("board")
-        if board is None:
-            return attrs
+        def value(name):
+            if name in attrs:
+                return attrs[name]
+            return getattr(self.instance, name, None)
 
-        values = attrs.get("values", getattr(self.instance, "values", {}) or {})
-        lines = attrs.get("expense_lines")
+        kind = value("kind")
+        lines = attrs.get("lines")
         if lines is None and self.instance is not None:
-            lines = [{"name": l.name} for l in self.instance.expense_lines.all()]
+            lines = [
+                {"amount": line.amount} for line in self.instance.lines.all()
+            ]
         lines = lines or []
 
-        if self._is_compound(board, values):
+        if kind == Expense.Kind.COMPOUND:
             if not lines:
                 raise serializers.ValidationError(
-                    {"expense_lines": "A compound expense needs at least one entry."}
+                    {"lines": "A compound expense needs at least one entry."}
                 )
-            # The recorded amount is the expense; the entries say what it was
-            # made up of. They may cover less than all of it — not everything is
-            # always itemised — but they cannot come to more than was spent.
-            amount_column = self._column(board, "Amount")
-            total = _to_decimal(values.get(amount_column.monday_id)) if amount_column else None
-            if total is not None and total > 0:
-                itemised = sum(
-                    (_to_decimal(line.get("amount")) or Decimal("0") for line in lines),
-                    start=Decimal("0"),
+            # The amount is the expense; the entries say what it was made of.
+            # They may cover less than all of it, never more.
+            total = _to_decimal(value("amount"))
+            itemised = sum(
+                (_to_decimal(line.get("amount")) or Decimal("0") for line in lines),
+                start=Decimal("0"),
+            )
+            if total is not None and total > 0 and itemised > total:
+                code = f"{value('currency')} " if value("currency") else ""
+                raise serializers.ValidationError(
+                    {
+                        "lines": (
+                            f"The entries come to {code}{itemised:,.2f}, which is more than the "
+                            f"{code}{total:,.2f} recorded for this expense. Raise the amount or "
+                            "reduce an entry."
+                        )
+                    }
                 )
-                if itemised > total:
-                    currency_column = self._column(board, "Currency")
-                    code = ""
-                    if currency_column is not None:
-                        raw = str(values.get(currency_column.monday_id) or "")
-                        code = raw.split("—")[0].strip().upper()
-                        code = f"{code} " if len(code) == 3 and code.isalpha() else ""
-                    raise serializers.ValidationError(
-                        {
-                            "expense_lines": (
-                                f"The entries come to {code}{itemised:,.2f}, which is more than the "
-                                f"{code}{total:,.2f} recorded for this expense. Raise the amount or "
-                                "reduce an entry."
-                            )
-                        }
-                    )
-        elif lines and self._column(board, "Expense type"):
+        elif attrs.get("lines"):
             raise serializers.ValidationError(
-                {"expense_lines": "Only a compound expense has entries. Change the type first."}
+                {"lines": "Only a compound expense has entries. Change the type first."}
             )
         return attrs
 
-    def _apply_lines(self, record, lines):
-        """Replace the lines. The recorded amount is left alone — it is what
-        was spent, and the entries only say what it went on."""
-        record.expense_lines.all().delete()
+    def _apply_lines(self, expense, lines):
+        expense.lines.all().delete()
         ExpenseLine.objects.bulk_create(
             [
                 ExpenseLine(
-                    record=record,
+                    expense=expense,
                     name=line["name"],
                     incurred_on=line["incurred_on"],
                     amount=line["amount"],
@@ -203,31 +113,45 @@ class RecordSerializer(serializers.ModelSerializer):
             ]
         )
 
-    def _render_previews(self, record):
+    def _render_previews(self, expense):
         """Wrapped: an attachment that will not render must never cost
         somebody the save that attached it."""
         try:
             from core.pdf_preview import previews_for
 
-            previews_for(record.values or {})
+            previews_for({"receipts": expense.receipts or []})
         except Exception:  # noqa: BLE001
             pass
 
     def create(self, validated_data):
-        lines = validated_data.pop("expense_lines", [])
-        record = super().create(validated_data)
+        lines = validated_data.pop("lines", [])
+        expense = super().create(validated_data)
         if lines:
-            self._apply_lines(record, lines)
-        self._render_previews(record)
-        return record
+            self._apply_lines(expense, lines)
+        self._render_previews(expense)
+        return expense
 
     def update(self, instance, validated_data):
-        lines = validated_data.pop("expense_lines", None)
-        record = super().update(instance, validated_data)
+        lines = validated_data.pop("lines", None)
+        expense = super().update(instance, validated_data)
         if lines is not None:
-            self._apply_lines(record, lines)
-        self._render_previews(record)
-        return record
+            self._apply_lines(expense, lines)
+        elif expense.kind == Expense.Kind.SIMPLE:
+            expense.lines.all().delete()
+        self._render_previews(expense)
+        return expense
+
+
+class GrantSerializer(serializers.ModelSerializer):
+    stage_display = serializers.CharField(source="get_stage_display", read_only=True)
+    lead_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Grant
+        fields = "__all__"
+
+    def get_lead_name(self, obj) -> str:
+        return (obj.lead.get_full_name() or obj.lead.username) if obj.lead_id else ""
 
 
 class InvoiceSerializer(serializers.ModelSerializer):

@@ -164,13 +164,6 @@ STATICFILES_DIRS = [BASE_DIR / "core" / "static"]
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# --- monday.com ----------------------------------------------------------
-#
-# A personal API token from monday.com (avatar -> Developers -> My access
-# tokens). Only the sync command uses it; without one the operations boards
-# simply stay at whatever was last imported.
-MONDAY_API_TOKEN = env("MONDAY_API_TOKEN", "")
-
 # --- object storage: Cloudflare R2 --------------------------------------
 #
 # R2 speaks the S3 API, so django-storages' S3 backend drives it — the only
