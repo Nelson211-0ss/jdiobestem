@@ -44,7 +44,10 @@ export type Field = {
     | 'team'
     | 'expense'
     | 'period'
-    | 'schoolClass';
+    | 'schoolClass'
+    | 'mentor'
+    | 'mentee'
+    | 'cohort';
   label: string;
   type?: FieldType;
   /** Options may carry extra keys — see `narrowBy`. */
@@ -69,6 +72,8 @@ export type Field = {
   addLabel?: string;
   /** Full width in the two-column form grid. */
   wide?: boolean;
+  /** What a new record starts with, where the model's default is not blank. */
+  default?: string | boolean;
   /** Only offered while another field holds this value, e.g. lines on a compound expense. */
   showWhen?: { field: string; value: string };
   required?: boolean;
@@ -252,6 +257,20 @@ const ROLE_OPTIONS = [
   'Advisor',
   'Driver',
 ].map((title) => ({ value: title, label: title }));
+
+const MENTOR_MODE_OPTIONS = [
+  { value: 'in_person', label: 'In person' },
+  { value: 'remote', label: 'Remote' },
+  { value: 'both', label: 'Either' },
+];
+
+const PAIRING_STATUS_OPTIONS = [
+  { value: 'proposed', label: 'Proposed' },
+  { value: 'active', label: 'Active' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'ended', label: 'Ended early' },
+];
 
 const EXPENSE_KIND_OPTIONS = [
   { value: 'simple', label: 'Simple: one amount' },
@@ -461,6 +480,149 @@ export const RESOURCES: Resource[] = [
       { name: 'order', label: 'Order on the page', type: 'number', help: 'Lower numbers come first.' },
 
       ...triageFields,
+    ],
+  },
+  {
+    key: 'mentors',
+    related: [{ resource: 'pairings', by: 'mentor', label: 'Pairings' }],
+    label: 'Mentors',
+    singular: 'mentor',
+    group: 'Programmes',
+    parent: 'Mentorship',
+    icon: 'Users',
+    description:
+      'Professionals who mentor students. Most arrive as volunteer applications; the application they came from is kept on the record.',
+    titleField: 'name',
+    searchHint: 'name, email, profession, organisation',
+    columns: [
+      { name: 'name', label: 'Mentor' },
+      { name: 'profession', label: 'Profession' },
+      { name: 'organisation', label: 'Organisation' },
+      { name: 'mode_display', label: 'Mode', badge: true },
+      { name: 'pairing_count', label: 'Pairings', numeric: true },
+    ],
+    filters: [
+      {
+        name: 'is_active', label: 'Active', type: 'select',
+        options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Not active' }],
+      },
+      { name: 'mode', label: 'Mode', type: 'select', options: MENTOR_MODE_OPTIONS },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+    ],
+    fields: [
+      { name: 'name', label: 'Name', type: 'text', required: true },
+      { name: 'email', label: 'Email', type: 'email' },
+      { name: 'phone', label: 'Phone', type: 'tel' },
+      { name: 'profession', label: 'Profession', type: 'text', help: 'e.g. Senior Civil Engineer' },
+      { name: 'organisation', label: 'Organisation', type: 'text' },
+      { name: 'expertise', label: 'Expertise', type: 'text', wide: true, help: 'The fields they can speak to, separated by commas.' },
+      { name: 'mode', label: 'How they mentor', type: 'select', options: MENTOR_MODE_OPTIONS },
+      { name: 'is_active', label: 'Active', type: 'boolean', default: true },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+      { name: 'office', label: 'Office', type: 'select', options: [], source: 'office', narrowBy: 'country' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'mentees',
+    related: [{ resource: 'pairings', by: 'mentee', label: 'Pairings' }],
+    label: 'Mentees',
+    singular: 'mentee',
+    group: 'Programmes',
+    parent: 'Mentorship',
+    icon: 'GraduationCap',
+    description: 'Students in the mentorship programme, and the school each one is at.',
+    titleField: 'name',
+    searchHint: 'name, email, school, district',
+    columns: [
+      { name: 'name', label: 'Mentee' },
+      { name: 'school_name', label: 'School' },
+      { name: 'class_stream', label: 'Class' },
+      { name: 'district', label: 'District' },
+      { name: 'pairing_count', label: 'Pairings', numeric: true },
+    ],
+    filters: [
+      {
+        name: 'is_active', label: 'Active', type: 'select',
+        options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Not active' }],
+      },
+      { name: 'school', label: 'School', type: 'select', options: [], source: 'school' },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+    ],
+    fields: [
+      { name: 'name', label: 'Name', type: 'text', required: true },
+      { name: 'school', label: 'School', type: 'select', options: [], source: 'school' },
+      { name: 'class_stream', label: 'Class / stream', type: 'text' },
+      { name: 'email', label: 'Email', type: 'email' },
+      { name: 'phone', label: 'Phone', type: 'tel' },
+      { name: 'guardian_contact', label: 'Parent or guardian contact', type: 'text', wide: true },
+      { name: 'interests', label: 'Interests', type: 'text', wide: true },
+      { name: 'district', label: 'District', type: 'text' },
+      { name: 'is_active', label: 'Active', type: 'boolean', default: true },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+      { name: 'office', label: 'Office', type: 'select', options: [], source: 'office', narrowBy: 'country' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'pairings',
+    label: 'Pairings',
+    singular: 'pairing',
+    group: 'Programmes',
+    parent: 'Mentorship',
+    icon: 'ArrowLeftRight',
+    description: 'Which mentor is paired with which student, in which cohort, and how it is going.',
+    titleField: 'mentee_name',
+    searchHint: 'mentor or mentee name',
+    columns: [
+      { name: 'mentor_name', label: 'Mentor' },
+      { name: 'mentee_name', label: 'Mentee' },
+      { name: 'cohort_name', label: 'Cohort' },
+      { name: 'status_display', label: 'Status', badge: true },
+      { name: 'started_on', label: 'Started', date: true },
+    ],
+    filters: [
+      { name: 'status', label: 'Status', type: 'select', options: PAIRING_STATUS_OPTIONS },
+      { name: 'cohort', label: 'Cohort', type: 'select', options: [], source: 'cohort' },
+    ],
+    fields: [
+      { name: 'mentor', label: 'Mentor', type: 'select', options: [], source: 'mentor', required: true },
+      { name: 'mentee', label: 'Mentee', type: 'select', options: [], source: 'mentee', required: true },
+      { name: 'cohort', label: 'Cohort', type: 'select', options: [], source: 'cohort' },
+      { name: 'status', label: 'Status', type: 'select', options: PAIRING_STATUS_OPTIONS },
+      { name: 'started_on', label: 'Started on', type: 'date' },
+      { name: 'ended_on', label: 'Ended on', type: 'date' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'cohorts',
+    related: [{ resource: 'pairings', by: 'cohort', label: 'Pairings' }],
+    label: 'Cohorts',
+    singular: 'cohort',
+    group: 'Programmes',
+    parent: 'Mentorship',
+    icon: 'CalendarRange',
+    description: 'Programme years, such as 2026/27. Pairings and projects belong to one.',
+    titleField: 'name',
+    searchHint: 'name',
+    columns: [
+      { name: 'name', label: 'Cohort' },
+      { name: 'starts_on', label: 'Starts', date: true },
+      { name: 'ends_on', label: 'Ends', date: true },
+    ],
+    filters: [
+      {
+        name: 'is_active', label: 'Active', type: 'select',
+        options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Not active' }],
+      },
+    ],
+    fields: [
+      { name: 'name', label: 'Name', type: 'text', required: true, help: 'e.g. 2026/27' },
+      { name: 'starts_on', label: 'Starts on', type: 'date' },
+      { name: 'ends_on', label: 'Ends on', type: 'date' },
+      { name: 'is_active', label: 'Active', type: 'boolean', default: true },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
     ],
   },
   {
@@ -1494,7 +1656,7 @@ export const RESOURCES: Resource[] = [
       { name: 'currency_code', label: 'Currency code', type: 'text', required: true, help: 'ISO 4217, e.g. UGX.' },
       { name: 'currency_symbol', label: 'Currency symbol', type: 'text' },
       { name: 'order', label: 'Order', type: 'number' },
-      { name: 'is_active', label: 'Active', type: 'boolean' },
+      { name: 'is_active', label: 'Active', type: 'boolean', default: true },
       { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
     ],
   },
@@ -1724,7 +1886,7 @@ export const RESOURCES: Resource[] = [
       { name: 'registration_number', label: 'Registration number', type: 'text', help: 'As registered with the authorities in this country.' },
       { name: 'staff_headcount', label: 'Staff based here', type: 'number' },
       { name: 'established_on', label: 'Established', type: 'date' },
-      { name: 'is_active', label: 'Active', type: 'boolean' },
+      { name: 'is_active', label: 'Active', type: 'boolean', default: true },
       { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
     ],
   },
@@ -1807,7 +1969,7 @@ export const RESOURCES: Resource[] = [
       { name: 'first_name', label: 'First name', type: 'text' },
       { name: 'last_name', label: 'Last name', type: 'text' },
       { name: 'is_staff', label: 'Dashboard access', type: 'boolean' },
-      { name: 'is_active', label: 'Active', type: 'boolean' },
+      { name: 'is_active', label: 'Active', type: 'boolean', default: true },
       { name: 'is_superuser', label: 'Superuser', type: 'boolean' },
     ],
   },
@@ -2207,6 +2369,9 @@ function optionsFor(
     expenses?: { value: string; label: string }[];
     periods?: ({ value: string; label: string } & Record<string, unknown>)[];
     classes?: ({ value: string; label: string } & Record<string, unknown>)[];
+    mentors?: { value: string; label: string }[];
+    mentees?: { value: string; label: string }[];
+    cohorts?: { value: string; label: string }[];
   }
 ) {
   if (source === 'currency') return options.currencies;
@@ -2224,6 +2389,9 @@ function optionsFor(
   if (source === 'expense') return options.expenses ?? [];
   if (source === 'period') return options.periods ?? [];
   if (source === 'schoolClass') return options.classes ?? [];
+  if (source === 'mentor') return options.mentors ?? [];
+  if (source === 'mentee') return options.mentees ?? [];
+  if (source === 'cohort') return options.cohorts ?? [];
   return options.countries;
 }
 
@@ -2243,6 +2411,9 @@ const LIST_FOR_SOURCE: Record<OptionSource, string> = {
   expense: 'expenses',
   period: 'periods',
   schoolClass: 'classes',
+  mentor: 'mentors',
+  mentee: 'mentees',
+  cohort: 'cohorts',
 };
 
 /**
@@ -2276,6 +2447,9 @@ export function withOptions(
     expenses?: { value: string; label: string }[];
     periods?: ({ value: string; label: string } & Record<string, unknown>)[];
     classes?: ({ value: string; label: string } & Record<string, unknown>)[];
+    mentors?: { value: string; label: string }[];
+    mentees?: { value: string; label: string }[];
+    cohorts?: { value: string; label: string }[];
   }
 ): Resource {
   return {

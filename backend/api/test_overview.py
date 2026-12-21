@@ -67,3 +67,13 @@ class OptionListTests(TestCase):
         r = self.c.get("/api/admin/options/")
         self.assertIn("staff", r.data)
         self.assertIn("terms", r.data)
+
+    def test_mentorship_lists(self):
+        from programmes.models import Cohort, Mentor
+
+        Mentor.objects.create(name="Grace", profession="Engineer")
+        Cohort.objects.create(name="2026/27")
+        r = self.c.get("/api/admin/options/?only=mentors,mentees,cohorts")
+        self.assertEqual(r.data["mentors"][0]["label"], "Grace — Engineer")
+        self.assertEqual(r.data["cohorts"][0]["label"], "2026/27")
+        self.assertEqual(r.data["mentees"], [])
