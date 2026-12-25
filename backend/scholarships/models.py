@@ -7,7 +7,9 @@ to that school term after term until they finish or the award stops. The questio
 is "what has actually been paid for this child, and to whom", which needs the
 payments kept as their own rows rather than a running total somebody edits.
 
-So there are three things here. The bursary is the enduring record. A payment
+So there are four things here. The student is the person, and holds one bursary
+for each level they are supported through. The bursary is the enduring record of
+an award. A payment
 is one transfer to the school, kept for good. A benefit is something the award
 carries besides fees — uniform, books, transport — which varies per student and
 is therefore a list rather than a set of columns.
@@ -16,19 +18,146 @@ The existing Scholarships board tracked something different: opportunities to
 apply for, with deadlines and reviewers. This is the student side of it.
 """
 
+import re
+from collections import defaultdict
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import models
 
-from core.countries import country_field
+from core.countries import Country, country_field
 from core.models import TimeStampedModel
 from core.validators import phone_validator
 from operations.models import Office
 
 
+def next_reference(model, prefix: str) -> str:
+    """`BUR-0001`, counting from the highest already issued.
+
+    Taken from the highest existing number rather than from the row count,
+    so deleting a record cannot hand its reference to a different student.
+    """
+    last = (
+        model.objects.filter(reference__startswith=f"{prefix}-")
+        .order_by("-reference")
+        .values_list("reference", flat=True)
+        .first()
+    )
+    n = 0
+    if last:
+        try:
+            n = int(last.split("-")[1])
+        except (IndexError, ValueError):
+            n = 0
+    return f"{prefix}-{n + 1:04d}"
+
+
+class Level(models.TextChoices):
+    """The stage of education a bursary pays for.
+
+    The same values as a school's level, without "combined": a school can teach
+    two stages, but a bursary is for one of them.
+    """
+
+    PRIMARY = "primary", "Primary"
+    SECONDARY = "secondary", "Secondary"
+    VOCATIONAL = "vocational", "Vocational / Technical"
+    TERTIARY = "tertiary", "University / Tertiary"
+
+
+def level_from(school, class_name: str = "") -> str:
+    """The level a school implies, or "" where it does not settle it.
+
+    A combined school teaches two, so the class decides there: P6 is primary
+    and S2 is secondary, and in Kenya Grade 10 and up, or any Form, is
+    secondary.
+    """
+    if school is None:
+        return ""
+    if school.level in Level.values:
+        return school.level
+    name = (class_name or "").strip().upper()
+    if re.fullmatch(r"P\d+|PP[12]", name):
+        return Level.PRIMARY.value
+    if re.fullmatch(r"S\d+|FORM \d", name):
+        return Level.SECONDARY.value
+    grade = re.fullmatch(r"GRADE (\d+)", name)
+    if grade:
+        return Level.SECONDARY.value if int(grade[1]) >= 10 else Level.PRIMARY.value
+    return ""
+
+
+class Student(TimeStampedModel):
+    """
+    A person the Foundation pays fees for, recorded once.
+
+    The bursary used to hold the student's own details, which worked while a
+    student had one. Somebody supported through primary, then secondary, then
+    university has three, each at a different school with its own fees, and
+    three copies of their name, photograph and guardian would soon disagree.
+    So the person is one record and each bursary points at it; everything the
+    Foundation has done for them is read back through `scholarships`.
+    """
+
+    class Gender(models.TextChoices):
+        FEMALE = "female", "Female"
+        MALE = "male", "Male"
+        OTHER = "other", "Prefer not to say"
+
+    reference = models.CharField(
+        max_length=20,
+        unique=True,
+        blank=True,
+        editable=False,
+        help_text="Issued automatically when the student is added.",
+    )
+    name = models.CharField(max_length=200, db_index=True)
+    photo = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text="A photograph of the student.",
+    )
+    gender = models.CharField(max_length=10, choices=Gender.choices, blank=True)
+    date_of_birth = models.DateField(null=True, blank=True)
+    phone = models.CharField(max_length=50, blank=True, validators=[phone_validator])
+
+    guardian_name = models.CharField(max_length=200, blank=True)
+    guardian_relationship = models.CharField(
+        max_length=60, blank=True, help_text="Mother, father, aunt, grandparent…"
+    )
+    guardian_phone = models.CharField(max_length=50, blank=True, validators=[phone_validator])
+    guardian_address = models.CharField(max_length=300, blank=True)
+
+    # Where the student is from, which is not always where they study. Filled
+    # from their first school when nobody says, so a new student is not left
+    # visible to every office.
+    country = models.CharField(
+        max_length=2,
+        choices=Country.choices,
+        blank=True,
+        db_index=True,
+        help_text="Where the student is from. Left empty, their first school's country is used.",
+    )
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.reference})"
+
+    def save(self, *args, **kwargs):
+        if not self.reference:
+            self.reference = next_reference(Student, "STU")
+        super().save(*args, **kwargs)
+
+
 class Scholarship(TimeStampedModel):
-    """One student's bursary, followed from award to completion."""
+    """One student's bursary at one level, followed from award to completion.
+
+    A student who goes on to the next level gets a new bursary rather than an
+    edit to this one. Changing school within a level is a SchoolTransfer.
+    """
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending start"
@@ -37,10 +166,8 @@ class Scholarship(TimeStampedModel):
         COMPLETED = "completed", "Completed"
         TERMINATED = "terminated", "Terminated"
 
-    class Gender(models.TextChoices):
-        FEMALE = "female", "Female"
-        MALE = "male", "Male"
-        OTHER = "other", "Prefer not to say"
+    #: A bursary that is still running, or about to.
+    LIVE = (Status.PENDING, Status.ACTIVE, Status.SUSPENDED)
 
     # --- the student -----------------------------------------------------
     # Issued by the application, never typed. `editable=False` is what makes
@@ -54,15 +181,18 @@ class Scholarship(TimeStampedModel):
         editable=False,
         help_text="Issued automatically when the bursary is created.",
     )
-    student_name = models.CharField(max_length=200, db_index=True)
-    photo = models.CharField(
-        max_length=500,
-        blank=True,
-        help_text="A photograph of the student.",
+    # Who it is for. The person is their own record because they outlast any
+    # one bursary: see Student.
+    student = models.ForeignKey(
+        Student, on_delete=models.PROTECT, related_name="scholarships"
     )
-    gender = models.CharField(max_length=10, choices=Gender.choices, blank=True)
-    date_of_birth = models.DateField(null=True, blank=True)
-    student_phone = models.CharField(max_length=50, blank=True, validators=[phone_validator])
+    level = models.CharField(
+        max_length=20,
+        choices=Level.choices,
+        blank=True,
+        db_index=True,
+        help_text="Which stage of education this bursary pays for. Left empty, it is read from the school.",
+    )
 
     # --- the school ------------------------------------------------------
     # One shared record rather than a name retyped for every award. The level,
@@ -78,7 +208,7 @@ class Scholarship(TimeStampedModel):
         max_length=60,
         blank=True,
         db_index=True,
-        help_text="This student's own School Pay code, where their school uses one.",
+        help_text="This student's own School Pay code, or the account number to quote on a Kenyan Paybill.",
     )
 
     # The class they were in when the award started never changes, which is what
@@ -110,7 +240,7 @@ class Scholarship(TimeStampedModel):
     combination = models.CharField(
         max_length=60,
         blank=True,
-        help_text="A-level subject combination, e.g. PCM. S5 and S6 only.",
+        help_text="A-level combination, e.g. PCM, or a Kenyan senior school pathway, e.g. STEM.",
     )
 
     # --- the award -------------------------------------------------------
@@ -125,7 +255,7 @@ class Scholarship(TimeStampedModel):
         max_digits=12, decimal_places=2, null=True, blank=True,
         help_text="The whole commitment, if one was agreed up front.",
     )
-    currency = models.CharField(max_length=8, blank=True, help_text="e.g. UGX, SSP, USD.")
+    currency = models.CharField(max_length=8, blank=True, help_text="e.g. UGX, KES, SSP, USD.")
 
     started_on = models.DateField(null=True, blank=True)
     # How long it is expected to run. Kept as a date rather than a number of
@@ -146,14 +276,6 @@ class Scholarship(TimeStampedModel):
         blank=True, help_text="Why it ended. Required in practice whenever it ended early."
     )
 
-    # --- parent or guardian ----------------------------------------------
-    guardian_name = models.CharField(max_length=200, blank=True)
-    guardian_relationship = models.CharField(
-        max_length=60, blank=True, help_text="Mother, father, aunt, grandparent…"
-    )
-    guardian_phone = models.CharField(max_length=50, blank=True, validators=[phone_validator])
-    guardian_address = models.CharField(max_length=300, blank=True)
-
     # --- everything else -------------------------------------------------
     country = country_field()
     office = models.ForeignKey(
@@ -161,14 +283,26 @@ class Scholarship(TimeStampedModel):
     )
 
     class Meta:
-        ordering = ["student_name"]
+        ordering = ["student__name", "started_on"]
 
     def __str__(self):
         return f"{self.student_name} — {self.school.name}"
 
+    # Read through to the person, so a payment, a term or a report can go on
+    # asking a bursary whose it is.
+    @property
+    def student_name(self) -> str:
+        return self.student.name
+
+    @property
+    def photo(self) -> str:
+        return self.student.photo
+
     def save(self, *args, **kwargs):
         if not self.reference:
-            self.reference = self._next_reference()
+            self.reference = next_reference(Scholarship, "BUR")
+        if not self.level and self.school_id:
+            self.level = level_from(self.school, self.current_class or self.class_at_award)
         # Country decides who may see this record, so it has to be set — but it
         # is the school's country, not a separate fact. The school is therefore
         # the source of truth and overwrites rather than merely filling a gap:
@@ -177,27 +311,9 @@ class Scholarship(TimeStampedModel):
         if self.school_id and self.school.country:
             self.country = self.school.country
         super().save(*args, **kwargs)
-
-    @staticmethod
-    def _next_reference() -> str:
-        """`BUR-0001`, counting from the highest already issued.
-
-        Taken from the highest existing number rather than from the row count,
-        so deleting a record cannot hand its reference to a different student.
-        """
-        last = (
-            Scholarship.objects.filter(reference__startswith="BUR-")
-            .order_by("-reference")
-            .values_list("reference", flat=True)
-            .first()
-        )
-        n = 0
-        if last:
-            try:
-                n = int(last.split("-")[1])
-            except (IndexError, ValueError):
-                n = 0
-        return f"BUR-{n + 1:04d}"
+        if self.school.country and not self.student.country:
+            self.student.country = self.school.country
+            self.student.save(update_fields=["country", "updated_at"])
 
     def schools_attended(self):
         """Every school this student has been at on the bursary, oldest first.
@@ -218,24 +334,46 @@ class Scholarship(TimeStampedModel):
             stays.append((t.to_school, t.transferred_on, until))
         return stays
 
+    # --- the money -------------------------------------------------------
+    # Kept per currency throughout. A student who moves from Uganda to Kenya
+    # has fees in two, and one figure for both would be a number that means
+    # nothing. Each of these is {currency: amount}.
+
     @property
-    def total_paid(self):
+    def money_currency(self) -> str:
+        """The bursary's currency, or the one its payments were all made in."""
+        if self.currency:
+            return self.currency
+        used = {p.currency for p in self.payments.all() if p.currency}
+        return used.pop() if len(used) == 1 else ""
+
+    @property
+    def total_paid(self) -> dict[str, Decimal]:
         """What has actually reached the school, summed from the payments."""
-        return sum((p.amount for p in self.payments.all()), start=Decimal("0"))
+        totals: dict[str, Decimal] = defaultdict(Decimal)
+        for p in self.payments.all():
+            totals[p.currency or self.money_currency] += p.amount
+        return dict(totals)
 
     @property
-    def total_due(self):
+    def total_due(self) -> dict[str, Decimal]:
         """What the terms recorded against this bursary come to."""
-        return sum((t.due for t in self.terms.all()), start=Decimal("0"))
+        totals: dict[str, Decimal] = defaultdict(Decimal)
+        for t in self.terms.all():
+            totals[t.currency or self.money_currency] += t.due
+        return dict(totals)
 
     @property
-    def outstanding(self):
+    def outstanding(self) -> dict[str, Decimal]:
         """Fees owed: what the terms come to, less what has been sent.
 
         Never negative — an overpayment on one term is not a credit the school
         owes back, and showing a minus here would read as though it were.
+        A payment only settles fees in its own currency.
         """
-        return max(self.total_due - self.total_paid, Decimal("0"))
+        paid = self.total_paid
+        owed = {c: due - paid.get(c, Decimal("0")) for c, due in self.total_due.items()}
+        return {c: amount for c, amount in owed.items() if amount > 0}
 
 
 class ScholarshipTerm(TimeStampedModel):
@@ -268,6 +406,11 @@ class ScholarshipTerm(TimeStampedModel):
         blank=True,
         help_text="Left empty, the bursary's amount per term is used.",
     )
+    # Only set when it differs from the bursary's: a student who transferred to
+    # another country still has earlier terms billed in the old currency.
+    currency = models.CharField(
+        max_length=8, blank=True, help_text="Left empty, the bursary's currency is used."
+    )
 
     class Meta:
         ordering = ["-starts_on", "label"]
@@ -290,8 +433,18 @@ class ScholarshipTerm(TimeStampedModel):
         return self.scholarship.amount_per_term or Decimal("0")
 
     @property
+    def money_currency(self) -> str:
+        return self.currency or self.scholarship.money_currency
+
+    @property
     def paid(self):
-        return sum((p.amount for p in self.payments.all()), start=Decimal("0"))
+        """Payments in the term's own currency. One made in another currency
+        is on record but cannot be taken off this figure."""
+        currency = self.money_currency
+        return sum(
+            (p.amount for p in self.payments.all() if (p.currency or currency) == currency),
+            start=Decimal("0"),
+        )
 
     @property
     def outstanding(self):
@@ -437,6 +590,25 @@ class SchoolTransfer(TimeStampedModel):
     previous_school_pay_code = models.CharField(max_length=60, blank=True, editable=False)
     new_school_pay_code = models.CharField(
         max_length=60, blank=True, help_text="Their code at the new school, if it uses School Pay."
+    )
+    # A move to another country usually changes what fees are charged in. Given
+    # here rather than edited on the bursary, so the terms and payments before
+    # the move keep the currency they were actually in.
+    new_currency = models.CharField(
+        max_length=8, blank=True, help_text="Only if the new school charges in a different currency."
+    )
+    new_amount_per_term = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True,
+        help_text="Only if the bursary now covers a different amount each term.",
+    )
+    previous_currency = models.CharField(max_length=8, blank=True, editable=False)
+    previous_amount_per_term = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, editable=False
+    )
+    # A whole figure agreed in one currency says nothing in another, so it is
+    # moved here when the currency changes rather than relabelled.
+    previous_total_committed = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, editable=False
     )
     reason = models.TextField(
         blank=True, help_text="Why they moved — family relocated, fees, performance, a place at a better school…"

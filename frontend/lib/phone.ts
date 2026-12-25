@@ -12,12 +12,12 @@ export type Dial = { code: string; label: string; flag: string };
 export const PRIMARY: Dial[] = [
   { code: '+256', label: 'Uganda', flag: '🇺🇬' },
   { code: '+211', label: 'South Sudan', flag: '🇸🇸' },
+  { code: '+254', label: 'Kenya', flag: '🇰🇪' },
   { code: '+1', label: 'United States', flag: '🇺🇸' },
 ];
 
 /** Everywhere else the Foundation has plausible contact with. */
 export const OTHERS: Dial[] = [
-  { code: '+254', label: 'Kenya', flag: '🇰🇪' },
   { code: '+255', label: 'Tanzania', flag: '🇹🇿' },
   { code: '+250', label: 'Rwanda', flag: '🇷🇼' },
   { code: '+257', label: 'Burundi', flag: '🇧🇮' },

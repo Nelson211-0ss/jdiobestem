@@ -65,8 +65,10 @@ class School(TimeStampedModel):
         PROSPECTIVE = "prospective", "Prospective"
         DORMANT = "dormant", "Dormant"
 
-    #: Uganda's four regions and South Sudan's three — the countries the
-    #: Foundation runs school programmes in. Not a scheme invented here.
+    #: Uganda's four regions, South Sudan's three, and Kenya's eight former
+    #: provinces, which is still how people place a school there. Kenya is
+    #: governed by county, and the county goes in `district`. Not a scheme
+    #: invented here. REGIONS below says which belong to which country.
     class Region(models.TextChoices):
         CENTRAL = "central", "Central"
         EASTERN = "eastern", "Eastern"
@@ -75,12 +77,28 @@ class School(TimeStampedModel):
         BAHR_EL_GHAZAL = "bahr_el_ghazal", "Bahr el Ghazal"
         EQUATORIA = "equatoria", "Equatoria"
         UPPER_NILE = "upper_nile", "Upper Nile"
+        COAST = "coast", "Coast"
+        NAIROBI = "nairobi", "Nairobi"
+        NORTH_EASTERN = "north_eastern", "North Eastern"
+        NYANZA = "nyanza", "Nyanza"
+        RIFT_VALLEY = "rift_valley", "Rift Valley"
+
+    REGIONS = {
+        "UG": {"central", "eastern", "northern", "western"},
+        "SS": {"bahr_el_ghazal", "equatoria", "upper_nile"},
+        "KE": {
+            "central", "coast", "eastern", "nairobi",
+            "north_eastern", "nyanza", "rift_valley", "western",
+        },
+    }
 
     name = models.CharField(max_length=200, db_index=True)
     level = models.CharField(max_length=20, choices=Level.choices, blank=True)
     country = models.CharField(max_length=2, choices=Country.choices, blank=True, db_index=True)
     region = models.CharField(max_length=20, choices=Region.choices, blank=True)
-    district = models.CharField(max_length=120, blank=True)
+    district = models.CharField(
+        max_length=120, blank=True, help_text="The district, or in Kenya the county."
+    )
     # The school's number. A head teacher moves on and the number stays, which
     # is why this is not named after whoever answers it.
     phone = models.CharField(max_length=50, blank=True, validators=[phone_validator])
@@ -122,6 +140,7 @@ class SchoolPaymentDetail(TimeStampedModel):
     class Method(models.TextChoices):
         BANK = "bank", "Bank transfer"
         SCHOOL_PAY = "school_pay", "School Pay"
+        PAYBILL = "paybill", "M-Pesa Paybill"
         MOBILE_MONEY = "mobile_money", "Mobile money"
         OTHER = "other", "Other"
 
@@ -130,13 +149,14 @@ class SchoolPaymentDetail(TimeStampedModel):
     )
     method = models.CharField(max_length=20, choices=Method.choices, default=Method.BANK)
 
-    # School Pay issues a code per school; nothing else here applies to it.
+    # School Pay issues a code per school and M-Pesa a Paybill number; nothing
+    # else here applies to either.
     payment_code = models.CharField(
         max_length=60,
         blank=True,
         help_text=(
-            "The school's own code, where it has one. A pupil's individual "
-            "School Pay code belongs on their bursary, not here."
+            "The school's own code, or its Paybill number. A pupil's individual "
+            "code or account number belongs on their bursary, not here."
         ),
     )
 

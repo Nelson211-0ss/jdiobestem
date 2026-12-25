@@ -10,7 +10,9 @@ Silent when there is nothing owed. A reminder that comes every day whether or
 not anything needs doing is one people stop opening.
 """
 
+from collections import defaultdict
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
@@ -45,8 +47,8 @@ class Command(BaseCommand):
             ScholarshipTerm.objects.filter(
                 scholarship__status__in=LIVE, starts_on__lte=horizon
             )
-            .select_related("scholarship", "scholarship__school")
-            .prefetch_related("payments")
+            .select_related("scholarship", "scholarship__school", "scholarship__student")
+            .prefetch_related("payments", "scholarship__payments")
             .order_by("starts_on")
         )
         owing = [t for t in terms if not t.is_settled]
@@ -56,23 +58,24 @@ class Command(BaseCommand):
             return
 
         lines = []
-        total = 0
+        # Per currency: fees in shillings of two countries are not one sum.
+        totals = defaultdict(Decimal)
         for term in owing:
             bursary = term.scholarship
             when = "overdue since" if term.starts_on <= today else "starts"
             lines.append(
                 (
                     f"{bursary.student_name} ({bursary.reference})",
-                    f"{bursary.currency} {term.outstanding:,.0f} for {term} — "
+                    f"{term.money_currency} {term.outstanding:,.0f} for {term} — "
                     f"{when} {term.starts_on:%d %b %Y}, {bursary.school.name}",
                 )
             )
-            total += term.outstanding
+            totals[term.money_currency] += term.outstanding
 
-        currency = owing[0].scholarship.currency or ""
-        subject = f"School fees due: {len(owing)} term(s), {currency} {total:,.0f}".strip()
+        total = " + ".join(f"{c} {amount:,.0f}".strip() for c, amount in sorted(totals.items()))
+        subject = f"School fees due: {len(owing)} term(s), {total}"
         lines.append(("—", ""))
-        lines.append(("Total outstanding", f"{currency} {total:,.0f}".strip()))
+        lines.append(("Total outstanding", total))
 
         recipient = (
             options["to"]

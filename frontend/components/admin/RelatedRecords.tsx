@@ -58,6 +58,7 @@ export default async function RelatedRecords({
   identity,
 }: {
   spec: Related;
+  /** The value `spec.by` is matched against: this record's id, usually. */
   id: string;
   identity: Identity;
 }) {
@@ -148,9 +149,15 @@ export default async function RelatedRecords({
             View all {page.count}
           </Link>
         ) : null}
-        {!target.noCreate && can(identity, spec.resource, 'add') ? (
+        {!spec.noNew && !target.noCreate && can(identity, spec.resource, 'add') ? (
           <Button variant="outline" size="sm" asChild>
-            <Link href={`/admin/${spec.resource}/new`}>
+            <Link
+              href={`/admin/${spec.resource}/new${
+                // Started from this record, so the form opens already pointing
+                // at it — where the form has such a field to fill.
+                target.fields.some((f) => f.name === spec.by) ? `?${spec.by}=${id}` : ''
+              }`}
+            >
               <Plus /> New {target.singular}
             </Link>
           </Button>

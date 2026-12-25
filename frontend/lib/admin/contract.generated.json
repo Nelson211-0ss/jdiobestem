@@ -29,6 +29,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -85,6 +86,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -182,6 +184,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -223,6 +226,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -351,6 +355,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -420,6 +425,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -513,6 +519,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -574,6 +581,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -624,6 +632,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -681,6 +690,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -779,6 +789,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -829,6 +840,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -897,6 +909,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -949,6 +962,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1049,6 +1063,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1112,6 +1127,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1244,6 +1260,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1412,6 +1429,10 @@
         "decimals": 2,
         "kind": "number"
       },
+      "currency": {
+        "kind": "text",
+        "maxLength": 8
+      },
       "ends_on": {
         "allowNull": true,
         "kind": "date"
@@ -1435,6 +1456,15 @@
         "maxLength": 60
       },
       "documents": {},
+      "new_amount_per_term": {
+        "allowNull": true,
+        "decimals": 2,
+        "kind": "number"
+      },
+      "new_currency": {
+        "kind": "text",
+        "maxLength": 8
+      },
       "new_school_pay_code": {
         "kind": "text",
         "maxLength": 60
@@ -1473,6 +1503,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1489,10 +1520,6 @@
         "kind": "text",
         "maxLength": 60
       },
-      "date_of_birth": {
-        "allowNull": true,
-        "kind": "date"
-      },
       "ended_on": {
         "allowNull": true,
         "kind": "date"
@@ -1501,36 +1528,17 @@
         "allowNull": true,
         "kind": "date"
       },
-      "gender": {
+      "level": {
         "choices": [
-          "female",
-          "male",
-          "other"
+          "primary",
+          "secondary",
+          "vocational",
+          "tertiary"
         ],
         "kind": "choice"
       },
-      "guardian_address": {
-        "kind": "text",
-        "maxLength": 300
-      },
-      "guardian_name": {
-        "kind": "text",
-        "maxLength": 200
-      },
-      "guardian_phone": {
-        "kind": "text",
-        "maxLength": 50
-      },
-      "guardian_relationship": {
-        "kind": "text",
-        "maxLength": 60
-      },
       "office": {
         "allowNull": true
-      },
-      "photo": {
-        "kind": "text",
-        "maxLength": 500
       },
       "school": {
         "required": true
@@ -1553,14 +1561,8 @@
         ],
         "kind": "choice"
       },
-      "student_name": {
-        "kind": "text",
-        "maxLength": 200,
+      "student": {
         "required": true
-      },
-      "student_phone": {
-        "kind": "text",
-        "maxLength": 50
       },
       "termination_reason": {
         "kind": "text"
@@ -1602,6 +1604,7 @@
         "choices": [
           "bank",
           "school_pay",
+          "paybill",
           "mobile_money",
           "other"
         ],
@@ -1621,6 +1624,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1660,7 +1664,12 @@
           "western",
           "bahr_el_ghazal",
           "equatoria",
-          "upper_nile"
+          "upper_nile",
+          "coast",
+          "nairobi",
+          "north_eastern",
+          "nyanza",
+          "rift_valley"
         ],
         "kind": "choice"
       },
@@ -1679,6 +1688,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1712,12 +1722,69 @@
         "required": true
       }
     },
+    "students": {
+      "country": {
+        "choices": [
+          "GL",
+          "UG",
+          "SS",
+          "KE",
+          "US"
+        ],
+        "kind": "choice"
+      },
+      "date_of_birth": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "gender": {
+        "choices": [
+          "female",
+          "male",
+          "other"
+        ],
+        "kind": "choice"
+      },
+      "guardian_address": {
+        "kind": "text",
+        "maxLength": 300
+      },
+      "guardian_name": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "guardian_phone": {
+        "kind": "text",
+        "maxLength": 50
+      },
+      "guardian_relationship": {
+        "kind": "text",
+        "maxLength": 60
+      },
+      "name": {
+        "kind": "text",
+        "maxLength": 200,
+        "required": true
+      },
+      "notes": {
+        "kind": "text"
+      },
+      "phone": {
+        "kind": "text",
+        "maxLength": 50
+      },
+      "photo": {
+        "kind": "text",
+        "maxLength": 500
+      }
+    },
     "subscribers": {
       "country": {
         "choices": [
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1759,6 +1826,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -1915,6 +1983,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -2010,6 +2079,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"
@@ -2087,6 +2157,7 @@
           "GL",
           "UG",
           "SS",
+          "KE",
           "US"
         ],
         "kind": "choice"

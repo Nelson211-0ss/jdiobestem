@@ -71,14 +71,17 @@ export default async function ResourceDetailPage({
         related.length || showsAccess ? (
           <>
             {showsAccess ? <AccessPanel record={record} identity={identity} /> : null}
-            {related.map((spec) => (
-              <RelatedRecords
-                key={`${spec.resource}-${spec.by}`}
-                spec={spec}
-                id={id}
-                identity={identity}
-              />
-            ))}
+            {related.map((spec) => {
+              const from = spec.idFrom ? record[spec.idFrom] : id;
+              return from ? (
+                <RelatedRecords
+                  key={`${spec.resource}-${spec.by}`}
+                  spec={spec}
+                  id={String(from)}
+                  identity={identity}
+                />
+              ) : null;
+            })}
           </>
         ) : null
       }

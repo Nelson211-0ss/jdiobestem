@@ -36,7 +36,7 @@ class OverviewTests(TestCase):
         self.assertEqual(r.data["inbox"]["total"], 3)
         self.assertEqual(r.data["totals"]["volunteers"], 3)
         self.assertEqual(r.data["totals"]["mentees"], 2)
-        self.assertEqual(r.data["schools_by_country"], {"UG": 1, "SS": 0, "US": 0})
+        self.assertEqual(r.data["schools_by_country"], {"UG": 1, "SS": 0, "KE": 0, "US": 0})
         uganda = next(c for c in r.data["by_country"] if c["code"] == "UG")
         self.assertEqual((uganda["mentees"], uganda["volunteers"]), (1, 2))
 

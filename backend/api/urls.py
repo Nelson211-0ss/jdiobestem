@@ -53,6 +53,7 @@ router.register("activity", activity_views.ActivityLogViewSet, basename="activit
 router.register("job-postings", jobs_views.JobPostingViewSet, basename="job-posting")
 router.register("job-applications", jobs_views.JobApplicationViewSet, basename="job-application")
 router.register("newsletters", newsletters_views.NewsletterViewSet, basename="newsletter")
+router.register("students", scholarships_views.StudentViewSet, basename="student")
 router.register("scholarships", scholarships_views.ScholarshipViewSet, basename="scholarship")
 router.register(
     "scholarship-terms",

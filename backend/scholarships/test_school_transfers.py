@@ -8,7 +8,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from programmes.models import School
-from scholarships.models import Scholarship, ScholarshipPayment, SchoolTransfer
+from scholarships.models import Scholarship, ScholarshipPayment, SchoolTransfer, Student
 
 URL = "/api/admin/scholarship-transfers/"
 
@@ -22,7 +22,7 @@ class SchoolTransferTests(TestCase):
         self.second = School.objects.create(name="Juba Day", district="Juba", country="SS")
         self.third = School.objects.create(name="Kitgum Secondary", district="Kitgum", country="UG")
         self.bursary = Scholarship.objects.create(
-            student_name="Akello Grace", school=self.first, current_class="S2",
+            student=Student.objects.create(name="Akello Grace"), school=self.first, current_class="S2",
             school_pay_code="GH-123", started_on=date(2025, 2, 1), currency="UGX",
         )
 
