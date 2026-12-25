@@ -11,7 +11,10 @@ from django.conf.urls.static import static
 from django.urls import include, path
 
 urlpatterns = [
+    # Before the API's own patterns, which have nothing under this name.
+    path("api/connector/", include("connector.urls")),
     path("api/", include("api.urls")),
+    path("", include("connector.root_urls")),
 ]
 
 if settings.DEBUG:

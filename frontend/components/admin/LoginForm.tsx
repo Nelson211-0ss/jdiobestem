@@ -36,7 +36,9 @@ export default function LoginForm() {
       setError(String(body?.error || 'Those details were not recognised.'));
       return;
     }
-    router.replace(params.get('next') || '/admin');
+    // Only ever a page on this site: `//elsewhere` is another one's address.
+    const next = params.get('next') || '';
+    router.replace(/^\/(?![/\\])/.test(next) ? next : '/admin');
     router.refresh();
   };
 

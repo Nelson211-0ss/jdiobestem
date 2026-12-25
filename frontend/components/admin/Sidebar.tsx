@@ -8,7 +8,7 @@ import Logo from '@/components/Logo';
 import { cn } from '@/lib/utils';
 import { GROUP_ORDER, RESOURCES, type Resource } from '@/lib/admin/resources';
 import { navIcon } from '@/lib/admin/icons';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Sparkles } from 'lucide-react';
 
 /**
  * Navigation, built from the resource registry and filtered by what this
@@ -315,6 +315,15 @@ export default function Sidebar({
         );
       })}
 
+      {/* Not a resource, and everybody has it: it shows each person their own. */}
+      <Link
+        href="/admin/claude"
+        onClick={onNavigate}
+        className={itemClass(isCurrent('/admin/claude'))}
+      >
+        <Sparkles className={iconClass(isCurrent('/admin/claude'))} />
+        <span className="truncate">Claude</span>
+      </Link>
     </nav>
   );
 }

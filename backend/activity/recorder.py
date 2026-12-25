@@ -50,6 +50,15 @@ def _client(request):
     return ip, (request.META.get("HTTP_USER_AGENT") or "")[:300]
 
 
+def _note_claude(request, entry) -> None:
+    """Mark an entry that a Claude connection caused, so the log can say so."""
+    call = getattr(request, "connector_call", None)
+    if call is not None and call.record is not None:
+        from connector.models import CallActivity
+
+        CallActivity.objects.create(activity=entry, call=call.record)
+
+
 def snapshot(instance) -> dict:
     """The stored fields of a record, ready to compare against."""
     if instance is None:
@@ -107,7 +116,7 @@ def record(
 
         ip, agent = _client(request)
 
-        return ActivityLog.objects.create(
+        entry = ActivityLog.objects.create(
             actor=user,
             actor_name=(user.get_full_name() or user.username) if user else "",
             action=action,
@@ -120,6 +129,8 @@ def record(
             user_agent=agent,
             country=country if isinstance(country, str) else "",
         )
+        _note_claude(request, entry)
+        return entry
     except Exception:  # noqa: BLE001 — logging must never break the action
         logger.exception("Could not write an activity log entry for %s %s", action, resource)
         return None
