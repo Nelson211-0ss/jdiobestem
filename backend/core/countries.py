@@ -19,6 +19,7 @@ class Country(models.TextChoices):
     GLOBAL = "GL", "Global — all countries"
     UGANDA = "UG", "Uganda"
     SOUTH_SUDAN = "SS", "South Sudan"
+    KENYA = "KE", "Kenya"
     UNITED_STATES = "US", "United States"
 
 
@@ -28,6 +29,7 @@ STAFF_SCOPES = [
     ("", "All countries"),
     (Country.UGANDA.value, "Uganda"),
     (Country.SOUTH_SUDAN.value, "South Sudan"),
+    (Country.KENYA.value, "Kenya"),
     (Country.UNITED_STATES.value, "United States"),
 ]
 

@@ -30,7 +30,7 @@ RESOURCES = (
     "job-postings", "job-applications", "project-awards",
     "cohorts", "mentors", "mentees", "pairings", "projects", "schools",
     "school-payment-details",
-    "scholarships", "scholarship-payments", "scholarship-terms",
+    "students", "scholarships", "scholarship-payments", "scholarship-terms",
     # Money that has gone out, and grants being pursued.
     "expenses",
     "grants",
@@ -53,7 +53,7 @@ CONTENT = (
 )
 PROGRAMMES = (
     "cohorts", "mentors", "mentees", "pairings", "projects", "project-awards",
-    "scholarships", "schools", "school-payment-details",
+    "students", "scholarships", "schools", "school-payment-details",
     # When a term runs and what it costs is a programme fact; what was
     # actually sent to the school stays Finance's, below.
     "scholarship-terms",
@@ -138,6 +138,7 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
         **{r: NO_DELETE for r in SUPPLIER_MONEY},
         "donations": NO_DELETE,
         "subscribers": READ_ONLY,
+        "students": READ_ONLY,
         "scholarships": READ_ONLY,
         **{r: NO_DELETE for r in BURSARY_MONEY},
         **{r: NO_DELETE for r in OPERATIONS},
@@ -196,6 +197,7 @@ COUNTRY_FIELD = {
     "school-payment-details": "school__country",
     "projects": "country",
     "project-awards": "project__country",
+    "students": "country",
     "scholarships": "country",
     "scholarship-payments": "scholarship__country",
     "scholarship-terms": "scholarship__country",
@@ -203,6 +205,10 @@ COUNTRY_FIELD = {
     "invoices": "country",
     "pairings": "mentee__country",
 }
+
+#: A second way for a row to belong to a country. A student from Uganda on a
+#: bursary in Kenya is both offices' student.
+ALSO_COUNTRY_FIELD = {"students": "scholarships__country"}
 
 
 def profile_of(user):
@@ -314,9 +320,12 @@ def scope(user, queryset, resource: str):
         return queryset
 
     # Their office, plus what belongs to everyone, plus what nobody has claimed.
-    return queryset.filter(
-        Q(**{field: country}) | Q(**{field: "GL"}) | Q(**{field: ""})
-    )
+    mine = Q(**{field: country}) | Q(**{field: "GL"}) | Q(**{field: ""})
+    also = ALSO_COUNTRY_FIELD.get(resource)
+    if also:
+        # By id rather than a join, which would repeat a row per match.
+        mine |= Q(pk__in=queryset.model.objects.filter(**{also: country}).values("pk"))
+    return queryset.filter(mine)
 
 
 def permissions_for(user) -> dict[str, list[str]]:

@@ -103,6 +103,8 @@ export type OptionLists = {
   projects: { value: string; label: string }[];
   /** Bursaries a payment can belong to. */
   scholarships: { value: string; label: string }[];
+  /** Students a bursary can be for. */
+  students: { value: string; label: string }[];
   /** Schools, shared by every programme that records where a student is. */
   schools: { value: string; label: string }[];
   /** Recent expenses, for pointing an invoice at the one that settled it. */
@@ -124,7 +126,7 @@ export type OptionLists = {
 /** Every list empty, for when the request fails or a list was not asked for. */
 const NO_OPTIONS: OptionLists = {
   countries: [], staff_scopes: [], currencies: [], offices: [],
-  countryIds: [], documents: [], staff: [], projects: [], scholarships: [], schools: [],
+  countryIds: [], documents: [], staff: [], projects: [], scholarships: [], students: [], schools: [],
   terms: [], team: [], expenses: [], periods: [], classes: [],
   mentors: [], mentees: [], cohorts: [],
 };

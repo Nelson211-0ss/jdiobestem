@@ -129,11 +129,14 @@ function ListField({
 export default function ResourceForm({
   resource,
   record,
+  prefill,
   canChange,
   canDelete,
 }: {
   resource: Resource;
   record: Values | null;
+  /** What a new record starts with, when it was started from another one. */
+  prefill?: Record<string, string>;
   canChange: boolean;
   canDelete: boolean;
 }) {
@@ -142,7 +145,7 @@ export default function ResourceForm({
   const [values, setValues] = useState<Values>(() => {
     const initial: Values = {};
     for (const field of resource.fields) {
-      const raw = record ? record[field.name] : field.default;
+      const raw = record ? record[field.name] : prefill?.[field.name] ?? field.default;
       initial[field.name] =
         raw ??
         (field.type === 'boolean'
@@ -297,7 +300,13 @@ export default function ResourceForm({
       return;
     }
 
-    router.push(`/admin/${resource.key}`);
+    // Some records are only the start of a job: a new student's next step is
+    // their bursary, which is added from their own page.
+    router.push(
+      isNew && resource.openAfterCreate && body?.id
+        ? `/admin/${resource.key}/${body.id}`
+        : `/admin/${resource.key}`
+    );
     router.refresh();
   };
 

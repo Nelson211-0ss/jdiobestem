@@ -3,7 +3,7 @@ Staff accounts and the attributes access is decided from.
 
 Access is attribute-based rather than a flat list of permissions: what somebody
 may do is computed from their role, the country they work in, and the resource
-they are reaching for. That matters here because the Foundation works in two
+they are reaching for. That matters here because the Foundation works in several
 countries — a Uganda coordinator and a South Sudan coordinator hold the same
 role but must not see each other's students.
 
@@ -27,6 +27,7 @@ class Country(models.TextChoices):
     ALL = "", "All countries"
     UGANDA = "UG", "Uganda"
     SOUTH_SUDAN = "SS", "South Sudan"
+    KENYA = "KE", "Kenya"
     UNITED_STATES = "US", "United States"
 
 

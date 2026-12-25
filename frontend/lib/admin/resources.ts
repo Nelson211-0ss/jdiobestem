@@ -39,6 +39,7 @@ export type Field = {
     | 'staff'
     | 'project'
     | 'scholarship'
+    | 'student'
     | 'school'
     | 'term'
     | 'team'
@@ -122,6 +123,11 @@ export type Related = {
   label?: string;
   /** Column names to show. Defaults to the first few of its own. */
   columns?: string[];
+  /** Match on this field of the record rather than on its id — a bursary's
+   *  student, to list the other bursaries that student has. */
+  idFrom?: string;
+  /** No "New" button, where adding one from here would make no sense. */
+  noNew?: boolean;
   /** Further fixed filters, for a list that needs more than one to narrow. */
   extra?: Record<string, string>;
 };
@@ -191,6 +197,8 @@ export type Resource = {
    * a record rather than as a form nobody may submit, and it offers no create.
    */
   readOnly?: boolean;
+  /** Go to the new record after creating it, rather than back to the list. */
+  openAfterCreate?: boolean;
   titleField?: string;
   /**
    * Show the website beside the form while a record is edited.
@@ -220,15 +228,48 @@ const SCHOOL_LEVEL_OPTIONS = [
   { value: 'tertiary', label: 'Tertiary' },
 ];
 
-// Uganda's four regions and South Sudan's three, matching the School model.
-const SCHOOL_REGION_OPTIONS = [
-  { value: 'central', label: 'Central' },
-  { value: 'eastern', label: 'Eastern' },
-  { value: 'northern', label: 'Northern' },
-  { value: 'western', label: 'Western' },
-  { value: 'bahr_el_ghazal', label: 'Bahr el Ghazal' },
-  { value: 'equatoria', label: 'Equatoria' },
-  { value: 'upper_nile', label: 'Upper Nile' },
+// Which regions each country has, matching School.REGIONS. Kenya's are the
+// former provinces; its counties go in the district field.
+const REGIONS_BY_COUNTRY: Record<string, [string, string][]> = {
+  UG: [
+    ['central', 'Central'],
+    ['eastern', 'Eastern'],
+    ['northern', 'Northern'],
+    ['western', 'Western'],
+  ],
+  SS: [
+    ['bahr_el_ghazal', 'Bahr el Ghazal'],
+    ['equatoria', 'Equatoria'],
+    ['upper_nile', 'Upper Nile'],
+  ],
+  KE: [
+    ['central', 'Central'],
+    ['coast', 'Coast'],
+    ['eastern', 'Eastern'],
+    ['nairobi', 'Nairobi'],
+    ['north_eastern', 'North Eastern'],
+    ['nyanza', 'Nyanza'],
+    ['rift_valley', 'Rift Valley'],
+    ['western', 'Western'],
+  ],
+};
+
+/** For the form, which narrows them to the school's country. */
+const SCHOOL_REGION_OPTIONS = Object.entries(REGIONS_BY_COUNTRY).flatMap(([country, regions]) =>
+  regions.map(([value, label]) => ({ value, label, country }))
+);
+
+/** For the filter, where Uganda's Central and Kenya's are one entry. */
+const SCHOOL_REGION_FILTER = SCHOOL_REGION_OPTIONS.filter(
+  (option, index, all) => all.findIndex((o) => o.value === option.value) === index
+).map(({ value, label }) => ({ value, label }));
+
+/** What a bursary can be for. A school's levels, without "combined". */
+const BURSARY_LEVEL_OPTIONS = [
+  { value: 'primary', label: 'Primary' },
+  { value: 'secondary', label: 'Secondary' },
+  { value: 'vocational', label: 'Vocational / Technical' },
+  { value: 'tertiary', label: 'University / Tertiary' },
 ];
 
 // The job titles the Foundation uses. The value is the title itself, so a
@@ -356,6 +397,7 @@ const STANDING_OPTIONS = [
 const SCHOOL_PAYMENT_METHOD_OPTIONS = [
   { value: 'bank', label: 'Bank transfer' },
   { value: 'school_pay', label: 'School Pay' },
+  { value: 'paybill', label: 'M-Pesa Paybill' },
   { value: 'mobile_money', label: 'Mobile money' },
   { value: 'other', label: 'Other' },
 ];
@@ -2010,16 +2052,16 @@ export const RESOURCES: Resource[] = [
     filters: [
       { name: 'level', label: 'Level', type: 'select', options: SCHOOL_LEVEL_OPTIONS },
       { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
-      { name: 'region', label: 'Region', type: 'select', options: SCHOOL_REGION_OPTIONS },
+      { name: 'region', label: 'Region', type: 'select', options: SCHOOL_REGION_FILTER },
       { name: 'status', label: 'Status', type: 'select', options: SCHOOL_STATUS_OPTIONS },
     ],
     fields: [
       { name: 'name', label: 'School name', type: 'text', required: true, wide: true },
-      { name: 'level', label: 'Level', type: 'select', options: SCHOOL_LEVEL_OPTIONS },
+      { name: 'level', label: 'Level', type: 'select', options: SCHOOL_LEVEL_OPTIONS, help: 'Decides which classes a student here can be in. In Kenya, junior school (Grades 7 to 9) is offered at both primary and secondary.' },
       { name: 'status', label: 'Status', type: 'select', options: SCHOOL_STATUS_OPTIONS },
       { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
-      { name: 'region', label: 'Region', type: 'select', options: SCHOOL_REGION_OPTIONS },
-      { name: 'district', label: 'District', type: 'text' },
+      { name: 'region', label: 'Region', type: 'select', options: SCHOOL_REGION_OPTIONS, narrowBy: 'country', help: 'Narrows to the chosen country.' },
+      { name: 'district', label: 'District or county', type: 'text' },
       {
         name: 'phone', label: 'School phone', type: 'tel',
         help: "The school's number. A head teacher moves on and the number stays.",
@@ -2063,7 +2105,7 @@ export const RESOURCES: Resource[] = [
       },
       {
         name: 'payment_code', label: 'Payment code', type: 'text',
-        help: "The school's own code. A pupil's individual School Pay code belongs on their bursary.",
+        help: "The school's own code, or its Paybill number. A pupil's individual code belongs on their bursary.",
       },
       { name: 'bank_name', label: 'Bank', type: 'text' },
       {
@@ -2084,10 +2126,97 @@ export const RESOURCES: Resource[] = [
     ],
   },
   {
+    key: 'students',
+    related: [
+      {
+        resource: 'scholarships', by: 'student', label: 'Bursaries',
+        columns: ['level_display', 'school_name', 'status_display'],
+      },
+      {
+        resource: 'scholarship-payments', by: 'scholarship__student', label: 'Payments, all levels',
+        columns: ['school_name', 'amount', 'paid_on'], noNew: true,
+      },
+      {
+        resource: 'scholarship-transfers', by: 'scholarship__student', label: 'School transfers',
+        columns: ['from_school_name', 'to_school_name', 'transferred_on'], noNew: true,
+      },
+    ],
+    label: 'Students',
+    singular: 'student',
+    group: 'Programmes',
+    parent: 'Scholarships',
+    icon: 'Contact',
+    openAfterCreate: true,
+    description:
+      'Everyone the Foundation pays fees for, recorded once. A student supported through primary, secondary and university has one record here and a bursary for each level, each at its own school.',
+    titleField: 'name',
+    searchHint: 'name, reference, guardian, school',
+    columns: [
+      { name: 'thumbnail', label: '', thumb: true },
+      { name: 'name', label: 'Student' },
+      { name: 'levels', label: 'Supported through' },
+      { name: 'bursary_count', label: 'Bursaries', numeric: true },
+      { name: 'total_paid', label: 'Total paid', numeric: true },
+      { name: 'country_display', label: 'Country' },
+    ],
+    filters: [
+      { name: 'scholarships__level', label: 'Level', type: 'select', options: BURSARY_LEVEL_OPTIONS },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+    ],
+    fields: [
+      { name: 'name', label: 'Student name', type: 'text', required: true, wide: true },
+      {
+        name: 'photo', label: 'Photograph', type: 'upload', folder: 'scholarships', wide: true,
+        help: 'Uploads are served from a public address — see the note before adding a child\u2019s photograph.',
+      },
+      { name: 'reference', label: 'Reference', type: 'readonly', help: 'Issued by the system when the student is added.' },
+      {
+        name: 'scholarship_history', label: 'Scholarship history', type: 'readonly', wide: true,
+        help: 'Every bursary this student has had, oldest first. Built from their bursaries.',
+      },
+      { name: 'total_paid', label: 'Total paid, all levels', type: 'readonly' },
+      {
+        name: 'gender', label: 'Gender', type: 'select',
+        options: [
+          { value: '', label: 'Not recorded' },
+          { value: 'female', label: 'Female' },
+          { value: 'male', label: 'Male' },
+          { value: 'other', label: 'Prefer not to say' },
+        ],
+      },
+      { name: 'date_of_birth', label: 'Date of birth', type: 'date' },
+      { name: 'phone', label: 'Student phone', type: 'tel' },
+      {
+        name: 'country', label: 'Home country', type: 'select', options: COUNTRY_OPTIONS, source: 'country',
+        help: 'Where the student is from. Left empty, it is taken from their first school.',
+      },
+
+      { name: 'guardian_name', label: 'Parent or guardian', type: 'text', wide: true },
+      { name: 'guardian_relationship', label: 'Relationship', type: 'text', help: 'Mother, father, aunt, grandparent…' },
+      { name: 'guardian_phone', label: 'Guardian phone', type: 'tel' },
+      { name: 'guardian_address', label: 'Guardian address', type: 'text', wide: true },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
     key: 'scholarships',
     related: [
-      { resource: 'scholarship-terms', by: 'scholarship', label: 'Terms and fees due' },
-      { resource: 'scholarship-payments', by: 'scholarship', label: 'Payments to the school' },
+      {
+        resource: 'students', by: 'scholarships', label: 'Student',
+        columns: ['name', 'levels', 'total_paid'], noNew: true,
+      },
+      {
+        resource: 'scholarships', by: 'student', idFrom: 'student', label: 'All bursaries for this student',
+        columns: ['level_display', 'school_name', 'status_display'],
+      },
+      {
+        resource: 'scholarship-terms', by: 'scholarship', label: 'Terms and fees due',
+        columns: ['label', 'starts_on', 'outstanding'],
+      },
+      {
+        resource: 'scholarship-payments', by: 'scholarship', label: 'Payments to the school',
+        columns: ['term_label', 'amount', 'paid_on'],
+      },
       {
         resource: 'scholarship-transfers', by: 'scholarship', label: 'School transfers',
         columns: ['from_school_name', 'to_school_name', 'transferred_on', 'class_on_arrival'],
@@ -2100,12 +2229,13 @@ export const RESOURCES: Resource[] = [
     parent: 'Scholarships',
     icon: 'GraduationCap',
     description:
-      'A student on a bursary: who pays, which school, what it covers, and how long it runs. The money actually sent to each school is recorded against it as payments.',
+      'One award to one student, for one level of education: which school, what it covers, and how long it runs. A student going on to the next level gets a new bursary under the same student. The money actually sent to each school is recorded against it as payments.',
     titleField: 'student_name',
     searchHint: 'student, school, guardian, reference',
     columns: [
       { name: 'thumbnail', label: '', thumb: true },
       { name: 'student_name', label: 'Student' },
+      { name: 'level_display', label: 'Level', badge: true },
       { name: 'school_name', label: 'School' },
       { name: 'outstanding', label: 'Outstanding', numeric: true },
       { name: 'next_term_due', label: 'Next term due' },
@@ -2122,49 +2252,33 @@ export const RESOURCES: Resource[] = [
           { value: 'terminated', label: 'Terminated' },
         ],
       },
-      {
-          name: 'school__level', label: 'Level', type: 'select',
-        options: [
-          { value: 'primary', label: 'Primary' },
-          { value: 'secondary', label: 'Secondary' },
-          { value: 'vocational', label: 'Vocational / technical' },
-          { value: 'tertiary', label: 'University / tertiary' },
-        ],
-      },
+      { name: 'level', label: 'Level', type: 'select', options: BURSARY_LEVEL_OPTIONS },
       { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
       { name: 'office', label: 'Office', type: 'select', options: [], source: 'office' },
     ],
     fields: [
-      { name: 'student_name', label: 'Student name', type: 'text', required: true, wide: true },
       {
-        name: 'photo', label: 'Photograph', type: 'upload', folder: 'scholarships', wide: true,
-        help: 'Uploads are served from a public address — see the note before adding a child\u2019s photograph.',
+        name: 'student', label: 'Student', type: 'select', options: [], source: 'student',
+        required: true, wide: true,
+        help: 'Not in the list? Add them under Students first. A student going on to the next level keeps the same record and gets a new bursary.',
       },
       { name: 'reference', label: 'Reference', type: 'readonly', help: 'Issued by the system when the bursary is created.' },
-      {
-        name: 'gender', label: 'Gender', type: 'select',
-        options: [
-          { value: '', label: 'Not recorded' },
-          { value: 'female', label: 'Female' },
-          { value: 'male', label: 'Male' },
-          { value: 'other', label: 'Prefer not to say' },
-        ],
-      },
-      { name: 'date_of_birth', label: 'Date of birth', type: 'date' },
-      { name: 'student_phone', label: 'Student phone', type: 'tel' },
-
       {
         name: 'school', label: 'School', type: 'select', options: [], source: 'school',
         required: true, wide: true,
         help: 'The school they are at now. To move a student to another school, record a school transfer instead of changing this — that keeps the old school in their record. Change it here only to correct a mistake on a new bursary.',
       },
       {
+        name: 'level', label: 'Level', type: 'select', options: BURSARY_LEVEL_OPTIONS,
+        help: 'What this bursary pays for. Left empty, it is taken from the school. A school that teaches both primary and secondary needs it chosen.',
+      },
+      {
         name: 'schools_attended', label: 'Schools attended', type: 'readonly', wide: true,
         help: 'Every school this student has been at on the bursary, oldest first. Built from their school transfers.',
       },
       {
-        name: 'school_pay_code', label: 'School Pay code', type: 'text', wide: true,
-        help: "This student's own code. The school's general code, if it has one, lives on its payment route.",
+        name: 'school_pay_code', label: 'School Pay code or account number', type: 'text', wide: true,
+        help: "This student's own School Pay code, or the account number to quote on a Kenyan Paybill. The school's general code, if it has one, lives on its payment route.",
       },
       {
         name: 'class_at_award', label: 'Class when the bursary started', type: 'select',
@@ -2183,14 +2297,14 @@ export const RESOURCES: Resource[] = [
         help: 'For a student at a university or technical institute — the programme they are on.',
       },
       {
-        name: 'combination', label: 'A-level combination', type: 'text',
-        help: 'S5 and S6 only, e.g. PCM or HEG.',
+        name: 'combination', label: 'Combination or pathway', type: 'text',
+        help: 'For S5 and S6, the A-level subjects, e.g. PCM or HEG. For Kenyan Grades 10 to 12, the pathway: STEM, Social Sciences, or Arts and Sports Science.',
       },
 
 
       { name: 'amount_per_term', label: 'Amount per term', type: 'number' },
       { name: 'total_committed', label: 'Total committed', type: 'number', help: 'If a whole figure was agreed up front.' },
-      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency' },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency', help: 'Left empty on a new bursary, the currency of the school\u2019s country is used.' },
       { name: 'started_on', label: 'Started', type: 'date' },
       { name: 'expected_end_on', label: 'Expected to finish', type: 'date', help: 'How long the bursary is expected to run.' },
       {
@@ -2217,11 +2331,6 @@ export const RESOURCES: Resource[] = [
           { name: 'detail', label: 'Detail' },
         ],
       },
-
-      { name: 'guardian_name', label: 'Parent or guardian', type: 'text', wide: true },
-      { name: 'guardian_relationship', label: 'Relationship', type: 'text', help: 'Mother, father, aunt, grandparent…' },
-      { name: 'guardian_phone', label: 'Guardian phone', type: 'tel' },
-      { name: 'guardian_address', label: 'Guardian address', type: 'text', wide: true },
 
       { name: 'office', label: 'Office', type: 'select', options: [], source: 'office', narrowBy: 'country', help: 'Narrows to the chosen country.' },
     ],
@@ -2288,6 +2397,8 @@ export const RESOURCES: Resource[] = [
       // Who it was for, then what was paid, then the proof.
       { name: 'thumbnail', label: '', thumb: true },
       { name: 'student_name', label: 'Student' },
+      { name: 'level_display', label: 'Level' },
+      { name: 'school_name', label: 'School' },
       { name: 'term_label', label: 'Covers' },
       { name: 'amount', label: 'Amount', numeric: true },
       { name: 'currency', label: 'Currency' },
@@ -2295,6 +2406,7 @@ export const RESOURCES: Resource[] = [
       { name: 'receipts', label: 'Receipt', thumb: true },
     ],
     filters: [
+      { name: 'scholarship__level', label: 'Level', type: 'select', options: BURSARY_LEVEL_OPTIONS },
       { name: 'scholarship', label: 'Bursary', type: 'select', options: [], source: 'scholarship' },
       {
         name: 'method', label: 'Method', type: 'select',
@@ -2311,7 +2423,7 @@ export const RESOURCES: Resource[] = [
       { name: 'scholarship', label: 'Bursary', type: 'select', options: [], source: 'scholarship', required: true, wide: true },
       { name: 'paid_on', label: 'Date paid', type: 'date', required: true },
       { name: 'amount', label: 'Amount', type: 'number', required: true },
-      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency' },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency', help: 'Left empty, the bursary\u2019s currency is used.' },
       {
         name: 'term', label: 'Term this settles', type: 'select', options: [], source: 'term',
         narrowBy: 'scholarship', wide: true,
@@ -2354,7 +2466,7 @@ export const RESOURCES: Resource[] = [
     parent: 'Scholarships',
     icon: 'ArrowRightLeft',
     description:
-      'Students on a bursary who changed school. Recording a transfer moves the bursary to the new school and keeps the old one in the student\u2019s record, so every school they have attended can be read back in order. Payments already made stay against the school they were paid to.',
+      'Students who changed school within one level. Going on to the next level is a new bursary instead. Recording a transfer moves the bursary to the new school and keeps the old one in the student\u2019s record, so every school they have attended can be read back in order. Payments already made stay against the school they were paid to.',
     titleField: 'student_name',
     searchHint: 'student, reference, school, reason',
     columns: [
@@ -2390,12 +2502,21 @@ export const RESOURCES: Resource[] = [
       },
       {
         name: 'class_on_arrival', label: 'Class at the new school', type: 'text',
-        help: 'e.g. S3. Becomes the bursary\u2019s current class.',
+        help: 'e.g. S3, or Grade 8 in Kenya. Becomes the bursary\u2019s current class.',
       },
       {
         name: 'new_school_pay_code', label: 'New School Pay code', type: 'text', wide: true,
         help: 'Their code at the new school. The old code is kept on this transfer, since the old school issued it.',
       },
+      {
+        name: 'new_currency', label: 'New currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency',
+        help: 'Only if the new school charges in a different currency, such as a move to Kenya. Terms and payments before the move keep the old one.',
+      },
+      {
+        name: 'new_amount_per_term', label: 'New amount per term', type: 'number',
+        help: 'Only if the bursary now covers a different amount. Needed when the currency changes.',
+      },
+      { name: 'fees_before', label: 'Fees before the move', type: 'readonly', wide: true },
       {
         name: 'reason', label: 'Why they moved', type: 'textarea', wide: true,
         help: 'Family relocated, fees, performance, a place at another school…',
@@ -2447,6 +2568,7 @@ function optionsFor(
     staff?: { value: string; label: string }[];
     projects?: { value: string; label: string }[];
     scholarships?: { value: string; label: string }[];
+    students?: { value: string; label: string }[];
     schools?: { value: string; label: string }[];
     terms?: ({ value: string; label: string } & Record<string, unknown>)[];
     team?: { value: string; label: string }[];
@@ -2467,6 +2589,7 @@ function optionsFor(
   if (source === 'staff') return options.staff ?? [];
   if (source === 'project') return options.projects ?? [];
   if (source === 'scholarship') return options.scholarships ?? [];
+  if (source === 'student') return options.students ?? [];
   if (source === 'school') return options.schools ?? [];
   if (source === 'term') return options.terms ?? [];
   if (source === 'team') return options.team ?? [];
@@ -2489,6 +2612,7 @@ const LIST_FOR_SOURCE: Record<OptionSource, string> = {
   staff: 'staff',
   project: 'projects',
   scholarship: 'scholarships',
+  student: 'students',
   school: 'schools',
   term: 'terms',
   team: 'team',
@@ -2525,6 +2649,7 @@ export function withOptions(
     staff?: { value: string; label: string }[];
     projects?: { value: string; label: string }[];
     scholarships?: { value: string; label: string }[];
+    students?: { value: string; label: string }[];
     schools?: { value: string; label: string }[];
     terms?: ({ value: string; label: string } & Record<string, unknown>)[];
     team?: { value: string; label: string }[];

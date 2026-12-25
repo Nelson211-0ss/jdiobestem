@@ -16,6 +16,7 @@ from content_cms.models import MagazineIssue, NewsStory, TeamMember
 from donations.models import Donation
 from operations.models import Expense, Grant, Invoice
 from programmes.models import Cohort, Mentee, Mentor, ScienceFairProject
+from scholarships.models import Student
 from submissions.models import (
     ContactMessage,
     NewsletterSubscriber,
@@ -27,6 +28,7 @@ from .permissions import IsStaff
 
 #: resource -> (model, label, fields to match, how to title a hit)
 TARGETS = [
+    ("students", Student, "Student", ["name", "reference", "guardian_name"], lambda o: o.name),
     ("volunteers", VolunteerApplication, "Volunteer application", ["name", "email", "message"], lambda o: o.name),
     ("contact-messages", ContactMessage, "Contact message", ["name", "email", "topic", "message"], lambda o: o.name),
     ("proposals", ProjectProposal, "Science Fair registration", ["project_title", "student_name", "school"], lambda o: o.project_title),

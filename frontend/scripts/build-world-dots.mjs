@@ -24,6 +24,7 @@ const countries = feature(world, world.objects.countries).features;
 const HIGHLIGHT = {
   Uganda: 'UG',
   'S. Sudan': 'SS',
+  Kenya: 'KE',
   'United States of America': 'US',
 };
 

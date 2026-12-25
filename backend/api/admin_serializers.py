@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.contrib.auth.models import User
 from rest_framework import serializers
 
+from core.countries import Country
 from content_cms.models import (
     MagazineIssue,
     MagazineStory,
@@ -425,6 +426,19 @@ class SchoolAdminSerializer(LabelledChoicesMixin, serializers.ModelSerializer):
         model = School
         fields = "__all__"
         read_only_fields = ["created_at", "updated_at"]
+
+    def validate(self, attrs):
+        """A region belongs to a country. Checked when either is changed, so
+        correcting a school's country cannot leave the old one's region on it."""
+        if "region" in attrs or "country" in attrs:
+            region = attrs.get("region", getattr(self.instance, "region", ""))
+            country = attrs.get("country", getattr(self.instance, "country", ""))
+            allowed = School.REGIONS.get(country)
+            if region and allowed and region not in allowed:
+                raise serializers.ValidationError(
+                    {"region": f"That is not a region of {Country(country).label}."}
+                )
+        return attrs
 
 
 class SchoolPaymentDetailAdminSerializer(LabelledChoicesMixin, serializers.ModelSerializer):

@@ -12,10 +12,11 @@ from rest_framework.response import Response
 from django.contrib.auth.models import User
 
 from documents.models import Document
-from scholarships.models import Scholarship, ScholarshipTerm
+from scholarships.models import Scholarship, ScholarshipTerm, Student
 from content_cms.models import TeamMember
 from programmes.models import Cohort, Mentee, Mentor, School, ScienceFairProject
 
+from accounts import policy
 from api.permissions import IsStaff, ResourcePermission
 
 from .models import (
@@ -245,7 +246,7 @@ class OfficeViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
                     {"reference": s.reference, "student": s.student_name,
                      "school": s.school.name, "status": s.get_status_display()}
                     for s in Scholarship.objects.filter(office=obj)
-                    .select_related("school").order_by("student_name")
+                    .select_related("school", "student").order_by("student__name")
                 ],
             ),
             (
@@ -300,7 +301,7 @@ def _term_options():
         ):
             named.add(term.label.strip().lower())
             rows.append({"value": str(term.pk), "label": str(term)[:140], "scholarship": who})
-        for period in TERM_PERIODS.get(bursary.school.level, DEFAULT_PERIODS):
+        for period in TERM_PERIODS.get(bursary.level or bursary.school.level, DEFAULT_PERIODS):
             if period.strip().lower() in named:
                 continue
             rows.append(
@@ -323,13 +324,33 @@ STAGES = {
 }
 DEFAULT_STAGES = {"primary": 7, "secondary": 6}
 
+#: Kenya names its classes rather than numbering two stages, and has two
+#: systems running at once. Under Competency Based Education (2-6-3-3) a child
+#: does PP1 and PP2, Grades 1 to 6, junior school in Grades 7 to 9 and senior
+#: school in Grades 10 to 12. Junior school is mostly taught at primary schools
+#: and also at some secondary ones, so both offer it. The Forms are the older
+#: 8-4-4 system: its last class sits KCSE in Form 4 in 2027, and the earlier
+#: Forms stay so that the class a student started in can still be recorded.
+_JUNIOR = [f"Grade {n}" for n in range(7, 10)]
+KENYA_CLASSES = {
+    "primary": ["PP1", "PP2", *[f"Grade {n}" for n in range(1, 7)], *_JUNIOR],
+    "secondary": [
+        *_JUNIOR, *[f"Grade {n}" for n in range(10, 13)], *[f"Form {n}" for n in range(1, 5)],
+    ],
+}
+
 
 def _classes_for(level: str, country: str) -> list[str]:
     stages = STAGES.get(country, DEFAULT_STAGES)
     if level == "tertiary":
-        return [f"Year {n}" for n in range(1, 6)]
+        # Medicine runs to six years in Kenya.
+        return [f"Year {n}" for n in range(1, 7 if country == "KE" else 6)]
     if level == "vocational":
         return [f"Year {n}" for n in range(1, 4)]
+    if country == "KE":
+        if level in KENYA_CLASSES:
+            return list(KENYA_CLASSES[level])
+        return list(dict.fromkeys(KENYA_CLASSES["primary"] + KENYA_CLASSES["secondary"]))
     primary = [f"P{n}" for n in range(1, stages["primary"] + 1)]
     secondary = [f"S{n}" for n in range(1, stages["secondary"] + 1)]
     if level == "primary":
@@ -381,7 +402,7 @@ def _period_options():
     rows = []
     for bursary in Scholarship.objects.select_related("school").prefetch_related("terms"):
         who = str(bursary.pk)
-        names = list(TERM_PERIODS.get(bursary.school.level, DEFAULT_PERIODS))
+        names = list(TERM_PERIODS.get(bursary.level or bursary.school.level, DEFAULT_PERIODS))
         for term in bursary.terms.all():
             if term.label and term.label not in names:
                 names.append(term.label)
@@ -448,8 +469,29 @@ def option_lists(request):
         # Ended awards are included: a final payment often lands after
         # the student has already finished.
         "scholarships": lambda: [
-            {"value": str(s.pk), "label": f"{s.reference} — {s.student_name} ({s.school.name})"[:140]}
-            for s in Scholarship.objects.select_related("school").order_by("student_name")
+            {
+                "value": str(s.pk),
+                # The level as well, because one student can have several.
+                "label": " — ".join(
+                    bit for bit in (
+                        s.reference,
+                        f"{s.student_name} ({s.school.name})",
+                        s.get_level_display(),
+                    ) if bit
+                )[:140],
+            }
+            for s in Scholarship.objects.select_related("school", "student")
+            .order_by("student__name", "started_on")
+        ],
+        # Who a bursary is for. Scoped like the students page, since it names
+        # children and is new enough to have no form that relies on more.
+        "students": lambda: [
+            {"value": str(st.pk), "label": f"{st.name} — {st.reference}"[:140]}
+            for st in (
+                policy.scope(request.user, Student.objects.order_by("name"), "students")
+                if policy.can(request.user, "students", "view")
+                else []
+            )
         ],
         # Every programme records the school a student is at, so the
         # list is shared rather than retyped per form.

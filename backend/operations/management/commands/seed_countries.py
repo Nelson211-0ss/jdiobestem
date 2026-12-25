@@ -6,8 +6,8 @@ from django.db import transaction
 from operations.models import Office, OperatingCountry
 
 # `main_office` is the place the Foundation actually works from in that country,
-# as recorded on the website. South Sudan has none written down yet, so it gets
-# a country row and no office rather than an invented address.
+# as recorded on the website. South Sudan and Kenya have none written down yet, so
+# each gets a country row and no office rather than an invented address.
 COUNTRIES = [
     {
         "code": "UG",
@@ -26,11 +26,19 @@ COUNTRIES = [
         "main_office": "",
     },
     {
+        "code": "KE",
+        "name": "Kenya",
+        "currency_code": "KES",
+        "currency_symbol": "KSh",
+        "order": 3,
+        "main_office": "",
+    },
+    {
         "code": "US",
         "name": "United States",
         "currency_code": "USD",
         "currency_symbol": "$",
-        "order": 3,
+        "order": 4,
         "main_office": "Oklahoma City, OK",
     },
 ]

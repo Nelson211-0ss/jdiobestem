@@ -21,6 +21,7 @@ from django.core.management.base import BaseCommand
 DIALS = {
     "+256": ("Uganda", 9),
     "+211": ("South Sudan", 9),
+    "+254": ("Kenya", 9),
     "+1": ("United States", 10),
 }
 

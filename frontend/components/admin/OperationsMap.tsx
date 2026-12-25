@@ -47,6 +47,7 @@ const CALLOUT_OFFSET: Record<string, { dx: number; dy: number }> = {
   US: { dx: -70, dy: -72 },
   UG: { dx: 26, dy: 34 },
   SS: { dx: -150, dy: -58 },
+  KE: { dx: 60, dy: -64 },
 };
 
 /** What the map can be asked to show. Each reads one figure per country. */

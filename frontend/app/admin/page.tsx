@@ -120,6 +120,7 @@ export default async function DashboardPage() {
               ['pairings', 'Active pairings', t.pairings],
               ['projects', 'Science Fair projects', t.projects],
               ['schools', 'Schools', t.schools],
+              ['students', 'Students supported', t.students],
               ['scholarships', 'Bursaries', t.scholarships],
               ['team', 'Team on the website', t.team],
               ['magazine', 'Magazine issues', t.issues],

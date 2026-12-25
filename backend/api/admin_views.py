@@ -53,6 +53,7 @@ from . import admin_serializers as s
 from accounts import policy
 
 from .permissions import IsStaff, ResourcePermission
+from core.countries import Country
 from core.exporting import ExportableMixin
 
 
@@ -262,7 +263,8 @@ def me(request):
 # ---------------------------------------------------------------- overview
 
 
-COUNTRIES = (("UG", "Uganda"), ("SS", "South Sudan"), ("US", "United States"))
+#: Where the Foundation works. GLOBAL is about records, not a place on the map.
+COUNTRIES = tuple((code, label) for code, label in Country.choices if code != Country.GLOBAL)
 
 
 def _inbox(user):
@@ -302,7 +304,7 @@ def stats(request):
     filtered total, one per country) taken as conditional counts in the same
     query, rather than one COUNT per figure.
     """
-    from scholarships.models import Scholarship
+    from scholarships.models import Scholarship, Student
 
     now = timezone.now()
     last_30 = now - timezone.timedelta(days=30)
@@ -336,7 +338,19 @@ def stats(request):
     mentors = tally(Mentor, "mentors", Q(is_active=True), by_country=True)
     mentees = tally(Mentee, "mentees", Q(is_active=True), by_country=True)
     projects = tally(ScienceFairProject, "projects", by_country=True)
-    scholarships = tally(Scholarship, "scholarships", by_country=True)
+    scholarships = tally(Scholarship, "scholarships")
+    students = tally(Student, "students")
+    # The map says "students on bursary", and one student can have several, so
+    # it counts people with a running bursary in each country, not awards.
+    on_bursary = (
+        policy.scope(user, Scholarship.objects.all(), "scholarships")
+        .filter(status__in=Scholarship.LIVE)
+        .aggregate(**{
+            code: Count("student", filter=Q(country=code), distinct=True) for code, _ in COUNTRIES
+        })
+        if policy.can(user, "scholarships", "view")
+        else {code: 0 for code, _ in COUNTRIES}
+    )
     schools = tally(School, "schools", by_country=True)
     news = tally(NewsStory, "news")
     news_published = tally(NewsStory, "news", Q(is_published=True))
@@ -355,6 +369,7 @@ def stats(request):
                 "projects": projects["all"],
                 "schools": schools["all"],
                 "scholarships": scholarships["all"],
+                "students": students["all"],
                 "news": news["all"],
                 "news_published": news_published["all"],
                 "team": tally(TeamMember, "team", Q(is_published=True))["all"],
@@ -379,7 +394,7 @@ def stats(request):
                     "mentors": mentors[code],
                     "projects": projects[code],
                     "volunteers": volunteers[code],
-                    "scholarships": scholarships[code],
+                    "scholarships": on_bursary[code],
                 }
                 for code, label in COUNTRIES
             ],
@@ -571,11 +586,13 @@ class SchoolViewSet(StaffViewSet):
         return [
             (
                 "Bursaries at this school",
-                [("reference", "Ref"), ("student", "Student"), ("status", "Status")],
+                [("reference", "Ref"), ("student", "Student"), ("level", "Level"),
+                 ("status", "Status")],
                 [
                     {"reference": s.reference, "student": s.student_name,
+                     "level": s.get_level_display(),
                      "status": s.get_status_display()}
-                    for s in obj.scholarships.order_by("student_name")
+                    for s in obj.scholarships.select_related("student").order_by("student__name")
                 ],
             ),
             (
