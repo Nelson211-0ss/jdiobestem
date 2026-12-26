@@ -119,6 +119,70 @@ stack itself still lives in, and runs as, `dockeruser`.
 If you copy from macOS, delete the `._*` AppleDouble files tar brings along:
 `find ~/jdiobestem-platform -name '._*' -delete`.
 
+## Database backups
+
+`backup-db.sh` (from `deploy/`) runs nightly at 01:00 UTC from dockeruser's
+crontab. It runs `pg_dump -Fc` in the `db` container and checks that
+`pg_restore` can read the result. Then `r2_backup.py` (run in a throwaway
+`jdiobestem-web` container) uploads it to the **private** R2 bucket
+`jdiobestem-db-backups`.
+
+| Where | What is kept |
+|---|---|
+| R2 `daily/` | every nightly dump, 30 days |
+| R2 `monthly/` | the first dump of each month, 12 months |
+| host `backups/daily-*.dump` | last 7 days |
+
+The newest object in each R2 prefix is never pruned. Each upload records its
+sha256, and a download checks it.
+
+Credentials are in `.env.backup` (mode 600, host only). They are an R2 token
+scoped to that one bucket with Object Read & Write. Keep it separate from the
+media bucket in `.env.prod`: the media bucket is world-readable, and a dump
+holds personal data.
+
+The log is `backup-db.log`. Nothing alerts on a failure, so check it now and
+then:
+
+```bash
+tail -5 ~/jdiobestem-platform/backup-db.log
+docker run --rm --env-file .env.backup -v "$PWD/r2_backup.py:/r2_backup.py:ro" \
+  jdiobestem-web:latest python /r2_backup.py list
+```
+
+Installing or updating the scripts (they are not part of the backend tar):
+
+```bash
+scp -i ~/.ssh/apps-server.pem deploy/backup-db.sh deploy/r2_backup.py ubuntu@16.171.108.119:/tmp/
+ssh -i ~/.ssh/apps-server.pem ubuntu@16.171.108.119 \
+  'sudo install -o dockeruser -g dockeruser -m 755 /tmp/backup-db.sh /home/dockeruser/jdiobestem-platform/ &&
+   sudo install -o dockeruser -g dockeruser -m 644 /tmp/r2_backup.py /home/dockeruser/jdiobestem-platform/'
+```
+
+### Restoring
+
+Get the dump first: use a local `backups/daily-*.dump`, or download one from R2:
+
+```bash
+cd ~/jdiobestem-platform
+docker run --rm --env-file .env.backup -v "$PWD/backups:/backups" \
+  -v "$PWD/r2_backup.py:/r2_backup.py:ro" jdiobestem-web:latest \
+  python /r2_backup.py download daily/jdiobestem-<stamp>.dump /backups/restore.dump
+```
+
+Restore it into the live database. **This replaces the current data**, so take
+a fresh dump first:
+
+```bash
+$DC stop web
+$DC exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' \
+  < backups/restore.dump
+$DC start web
+```
+
+To look inside a backup without touching production, restore it into a
+throwaway `postgres:16-alpine` container started with `--network none`.
+
 ## Seeding a fresh database
 
 ```bash
