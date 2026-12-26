@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "scholarships",
     "activity",
     "jobs",
+    "connector",
 ]
 
 MIDDLEWARE = [
@@ -239,6 +240,10 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
+        # Calls the Claude connector makes inside this process. It ignores
+        # everything that arrives over the network. Last, because the first one
+        # decides that a request with no credentials is answered 401.
+        "connector.auth.ConnectorAuthentication",
     ],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
@@ -277,6 +282,17 @@ if not DEBUG and SERVICE_API_KEY == "dev-service-key-change-me":
 # The public site's origin, for CORS and for links back from the admin.
 SITE_ORIGIN = env("SITE_ORIGIN", "http://localhost:3000")
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", SITE_ORIGIN)
+
+# --------------------------------------------------------------- Claude connector
+#
+# Lets a member of staff run the dashboard from Claude (see backend/CONNECTOR.md).
+# The first is this API's own public origin. Left empty, it is the name the API
+# was reached by, which DJANGO_ALLOWED_HOSTS has already limited.
+CONNECTOR_BASE_URL = env("CONNECTOR_BASE_URL", "").strip().rstrip("/")
+# Where the dashboard is, for the page on which people agree to connect.
+CONNECTOR_DASHBOARD_URL = env("CONNECTOR_DASHBOARD_URL", SITE_ORIGIN).strip().rstrip("/")
+# Return addresses to accept besides Claude's own. For testing with another app.
+CONNECTOR_REDIRECT_URIS = env_list("CONNECTOR_REDIRECT_URIS")
 
 # --------------------------------------------------------------- outbound email
 #

@@ -36,7 +36,10 @@ export function middleware(request: NextRequest) {
     if (!signedIn && !onLoginPage) {
       const login = url.clone();
       login.pathname = isAdminHost ? '/login' : '/admin/login';
-      login.searchParams.set('next', url.pathname);
+      // The query as well: a page such as /admin/connect-claude is nothing
+      // without the request it was opened with.
+      login.search = '';
+      login.searchParams.set('next', url.pathname + url.search);
       return NextResponse.redirect(login);
     }
     if (signedIn && onLoginPage) {

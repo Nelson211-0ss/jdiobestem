@@ -138,6 +138,12 @@ chat, so **rotate them in Cloudflare** and update both `backend/.env` and
 The R2 bucket is world-readable by URL. Donor records, safeguarding documents
 and student personal data must not be stored in it.
 
+## The Claude connector
+
+At `https://16-171-108-119.nip.io/mcp`. It needs no setting of its own, only a
+right `SITE_ORIGIN`, because people agree to connect on the dashboard. nginx
+already passes its addresses through. See `CONNECTOR.md`.
+
 ## Connecting the website
 
 The site is not deployed yet. When it is, set on the host:

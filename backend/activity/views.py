@@ -22,7 +22,7 @@ class ActivityLogViewSet(ExportableMixin, viewsets.ReadOnlyModelViewSet):
 
     permission_classes = [ResourcePermission]
     resource = "activity"
-    queryset = ActivityLog.objects.select_related("actor")
+    queryset = ActivityLog.objects.select_related("actor", "claude_link")
     serializer_class = ActivityLogSerializer
     # object_id as well, so a record can show its own history rather than
     # sending somebody to the whole log to find it.

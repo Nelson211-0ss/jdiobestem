@@ -363,14 +363,17 @@ def _sign_out_everywhere(user) -> int:
     """
     End every way this account is currently signed in. Returns how many.
 
-    The dashboard signs in with an API token; the Django admin uses a session.
-    Both are removed — revoking somebody's access while a browser of theirs is
+    The dashboard signs in with an API token; the Django admin uses a session;
+    a Claude they connected holds tokens of its own. All are removed — revoking somebody's access while a browser of theirs is
     still holding a live session would only look like revoking it.
     """
     from django.contrib.sessions.models import Session
     from django.utils import timezone
 
+    from connector.store import end_all_for
+
     ended, _ = Token.objects.filter(user=user).delete()
+    ended += end_all_for(user)
     for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
         try:
             owner = session.get_decoded().get("_auth_user_id")

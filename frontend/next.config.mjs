@@ -17,6 +17,16 @@ const nextConfig = {
     remotePatterns: [],
   },
 
+  // Agreeing to connect Claude must never happen inside somebody else's page.
+  async headers() {
+    const headers = [
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+    ];
+    return ['/admin/connect-claude', '/connect-claude'].map((source) => ({ source, headers }));
+  },
+
   // Two pages were folded into larger ones. Permanent redirects so existing
   // links, bookmarks, and search results land on the content rather than a 404.
   async redirects() {
