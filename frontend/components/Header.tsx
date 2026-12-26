@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import Logo from './Logo';
+import FeatureIcon from './FeatureIcon';
 import MegaIcon from './MegaIcon';
 
 /**
@@ -361,7 +362,7 @@ export default function Header({ features = [] }: { features?: MegaFeature[] }) 
 
           <div className="mega-col lg:col-span-6">
             <p className="mega-heading">Areas of Operation</p>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Link href="/uganda" className="mega-place group">
                 <img
                   src="/images/hero-science-fair-projects.webp"
@@ -395,6 +396,23 @@ export default function Header({ features = [] }: { features?: MegaFeature[] }) 
                   </span>
                   <span className="mega-place-text">
                     Teacher training, equipment access, and mentorship.
+                  </span>
+                </span>
+              </Link>
+              {/* Kenya has no page or photographs of its own yet: the outline
+                  stands in, and the link goes to the section on where the
+                  Foundation works. */}
+              <Link href="/about#where-we-work" className="mega-place group">
+                <span className="mega-place-img flex items-center justify-center">
+                  <FeatureIcon name="kenya" className="feature-ico" />
+                </span>
+                <span className="mega-place-body">
+                  <span className="mega-place-title">
+                    <Icon name="map-pin" className="h-4 w-4" />
+                    Kenya
+                  </span>
+                  <span className="mega-place-text">
+                    Our newest country, starting with scholarships.
                   </span>
                 </span>
               </Link>
@@ -468,6 +486,7 @@ export default function Header({ features = [] }: { features?: MegaFeature[] }) 
             {[
               ['/uganda', 'Uganda'],
               ['/south-sudan', 'South Sudan'],
+              ['/about#where-we-work', 'Kenya'],
             ].map(([href, label]) => (
               <Link
                 key={href}

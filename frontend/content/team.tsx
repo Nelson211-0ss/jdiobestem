@@ -17,8 +17,8 @@ export default function TeamContent({ people }: { people: SiteTeamMember[] }) {
                   Get to know the people behind the Jdiobe STEM Foundation
                 </h1>
                 <p className="page-hero__lede">
-                  Educators, engineers, and organisers working across Uganda and South Sudan to put
-                  STEM within reach of students who would not otherwise get near it.
+                  Educators, engineers, and organisers working to put STEM within reach of students in
+                  Uganda, South Sudan and Kenya who would not otherwise get near it.
                 </p>
               </div>
 

@@ -204,7 +204,7 @@ export default function AboutContent({ blocks }: { blocks: Record<string, string
           {/* Where We Work — place-led. The locations are the subject, so they are
                the layout rather than a sidebar list, and the two that have their own
                pages link straight through. */}
-          <section className="relative overflow-hidden bg-smoke-100 py-12 md:py-16">
+          <section id="where-we-work" className="relative overflow-hidden bg-smoke-100 py-12 md:py-16">
             <div className="mx-auto max-w-6xl px-6 lg:px-8">
               <header className="sr-fade-up max-w-3xl">
                 <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">{text(blocks, "where.heading", "Rooted in Uganda, connected to global opportunity")}</h2>
@@ -225,11 +225,12 @@ export default function AboutContent({ blocks }: { blocks: Record<string, string
                 </figure>
               </div>
 
-              {/* Locations. Uganda and South Sudan link to their own pages; the other
-                   two are structural rather than programme locations. */}
+              {/* Locations. Uganda and South Sudan link to their own pages. Kenya has
+                   no page yet; the United States is structural rather than a
+                   programme location. */}
               <div className="mt-10 pt-9">
 
-                <div className="sr-stagger mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="sr-stagger mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Link href="/uganda" className="sr-fade-up group flex flex-col rounded-lg bg-white p-5 transition hover:-translate-y-1 hover:shadow-lg hover:shadow-orange-900/10 shadow-card">
                     <FeatureIcon name="uganda" className="feature-ico" />
                     <span className="mt-4 font-bold text-gray-900">Uganda</span>
@@ -252,6 +253,14 @@ export default function AboutContent({ blocks }: { blocks: Record<string, string
                     </span>
                   </Link>
 
+                  <div className="sr-fade-up flex flex-col rounded-lg bg-white p-5 shadow-card">
+                    <FeatureIcon name="kenya" className="feature-ico" />
+                    <span className="mt-4 font-bold text-gray-900">Kenya</span>
+                    <span className="mt-1.5 flex-1 text-sm leading-relaxed text-gray-600">
+                      Our newest country, starting with scholarships.
+                    </span>
+                  </div>
+
                   <div className="sr-fade-up flex flex-col rounded-lg bg-white/60 p-5">
                     <FeatureIcon name="usa" className="feature-ico" />
                     <span className="mt-4 font-bold text-gray-900">United States</span>
@@ -272,6 +281,7 @@ export default function AboutContent({ blocks }: { blocks: Record<string, string
                   >
                     Vemaps.com
                   </a>
+                  ; Kenya from Natural Earth.
                 </p>
               </div>
             </div>

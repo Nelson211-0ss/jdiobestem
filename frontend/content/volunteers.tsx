@@ -86,7 +86,7 @@ export default function VolunteersContent({
             <div className="text-center">
               <h2>{text(blocks, "h2.talent-is-everywhere-opportunity-is", "Talent is everywhere. Opportunity is not.")}</h2>
             </div>
-            <p className="mt-6 text-lg leading-8 text-charcoal-600">{text(blocks, "p.across-uganda-and-south-sudan", "Across Uganda and South Sudan, students with real ability in science, technology, engineering, and mathematics are held back by things that have nothing to do with ability: the cost of education, no laboratory to work in, no one to ask, and no professional network to show them what the work leads to.")}</p>
+            <p className="mt-6 text-lg leading-8 text-charcoal-600">{text(blocks, "p.across-uganda-and-south-sudan", "Across Uganda, South Sudan and Kenya, students with real ability in science, technology, engineering, and mathematics are held back by things that have nothing to do with ability: the cost of education, no laboratory to work in, no one to ask, and no professional network to show them what the work leads to.")}</p>
             <p className="mt-5 text-lg leading-8 text-charcoal-600">{text(blocks, "p.volunteers-are-how-that-last", "Volunteers are how that last gap closes. An engineer who explains what the job is actually like, a teacher who keeps a workshop moving, a graduate who answers a question about university applications — none of it requires a budget, and all of it changes what a student believes is available to them.")}</p>
           </div>
         </div>

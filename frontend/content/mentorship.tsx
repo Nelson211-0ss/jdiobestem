@@ -32,13 +32,13 @@ export default function MentorshipContent({ blocks }: { blocks: Record<string, s
           { term: t('facts.who.term', 'For students in'), detail: t('facts.who', 'Youth STEM, the Science Fair, or a scholarship') },
           { term: t('facts.mentors.term', 'Mentors are'), detail: t('facts.mentors', 'Educators, engineers, scientists and graduates') },
           { term: t('facts.where.term', 'Where'), detail: t('facts.where', 'In person where the programmes run, or by phone and video') },
-          { term: t('facts.where2.term', 'Countries'), detail: t('facts.where2', 'Uganda and South Sudan') },
+          { term: t('facts.where2.term', 'Countries'), detail: t('facts.where2', 'Uganda and South Sudan, with Kenya next') },
         ]}
       />
 
       <ProgramSection id="why" title={t('why.title', 'The gap is rarely ability')}>
         <div className="prog-prose">
-          <p className="prog-lead">{t('why.p1', 'A student in Uganda or South Sudan can be the strongest mathematician in their class and still have no idea what an engineer does all day, which subjects a degree needs, or whether anyone like them has done it before. That is not a gap in talent. It is a gap in exposure and in networks, and it is the one a mentor closes.')}</p>
+          <p className="prog-lead">{t('why.p1', 'A student in Uganda, South Sudan or Kenya can be the strongest mathematician in their class and still have no idea what an engineer does all day, which subjects a degree needs, or whether anyone like them has done it before. That is not a gap in talent. It is a gap in exposure and in networks, and it is the one a mentor closes.')}</p>
           <p>{t('why.p2', 'Mentorship runs alongside the other programmes rather than instead of them. A scholarship pays the fees; a mentor is the person a student can ask what to do next.')}</p>
         </div>
       </ProgramSection>

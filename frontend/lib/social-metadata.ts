@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const siteName = 'Jdiobe STEM Foundation';
 export const siteDescription =
-  'The Jdiobe STEM Foundation provides underserved students in Uganda and South Sudan with access to education, scholarships, mentorship, and real world STEM opportunities.';
+  'The Jdiobe STEM Foundation provides underserved students in Uganda, South Sudan and Kenya with access to education, scholarships, mentorship, and real world STEM opportunities.';
 
 export const metadataBase = new URL(
   process.env.PUBLIC_SITE_URL || 'https://www.jdiobestem.org',
