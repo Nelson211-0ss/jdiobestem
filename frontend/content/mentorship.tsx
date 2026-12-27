@@ -4,6 +4,7 @@ import Icon from '@/components/Icon';
 import {
   Definitions, OtherProgrammes, ProgramCta, ProgramHero, ProgramSection,
 } from '@/components/program/Program';
+import MentorshipSession from '@/content/mentorship-session';
 
 /*
  * Mentorship.
@@ -13,8 +14,11 @@ import {
  * STEM Bridge 2026 profile of that mentor. It states no meeting frequency,
  * cycle length, matching process or number of pairs, because none of that is
  * written down yet.
+ *
+ * `sessionOver` is decided by the route, so the page moves from inviting people
+ * to the December session to recording it without anyone editing it.
  */
-export default function MentorshipContent({ blocks }: { blocks: Record<string, string> }) {
+export default function MentorshipContent({ blocks, sessionOver = false }: { blocks: Record<string, string>; sessionOver?: boolean }) {
   const t = (key: string, fallback: string) => text(blocks, key, fallback);
 
   return (
@@ -24,7 +28,9 @@ export default function MentorshipContent({ blocks }: { blocks: Record<string, s
         lede={t('hero.lede', 'Mentorship pairs students with educators and professionals who have already walked the path they are trying to find, so the next decision is made with someone, not alone.')}
         actions={[
           { href: '/volunteers', label: t('hero.action', 'Become a mentor') },
-          { href: '#handbooks', label: t('hero.action2', 'Read the handbooks') },
+          sessionOver
+            ? { href: '#handbooks', label: t('hero.action2', 'Read the handbooks') }
+            : { href: '#session', label: t('hero.session', 'See the 28 December session') },
         ]}
         image="/images/185A1601-scaled.jpg"
         imageAlt="Students explaining their projects to visitors at an exhibition"
@@ -35,6 +41,8 @@ export default function MentorshipContent({ blocks }: { blocks: Record<string, s
           { term: t('facts.where2.term', 'Countries'), detail: t('facts.where2', 'Uganda and South Sudan') },
         ]}
       />
+
+      <MentorshipSession blocks={blocks} over={sessionOver} />
 
       <ProgramSection id="why" title={t('why.title', 'The gap is rarely ability')}>
         <div className="prog-prose">
