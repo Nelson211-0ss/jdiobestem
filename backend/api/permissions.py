@@ -42,6 +42,10 @@ RESOURCE_NOUNS = {
     "scholarships": "bursaries",
     "school-payment-details": "school payment details",
     "scholarship-transfers": "school transfers",
+    "event-tasks": "event checklists",
+    "event-sessions": "event programmes",
+    "event-attendees": "attendance lists",
+    "event-feedback": "feedback forms",
 }
 
 

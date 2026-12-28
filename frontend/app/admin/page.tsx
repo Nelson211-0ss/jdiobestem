@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { api, can, getIdentity } from '@/lib/admin/api';
+import { api, can, getIdentity, type Page } from '@/lib/admin/api';
+import { showDays, showHours, type Row } from '@/lib/admin/events';
 import OperationsMap, { type CountryFigures } from '@/components/admin/OperationsMap';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +49,13 @@ export default async function DashboardPage() {
   const identity = await getIdentity();
   if (!identity) return null;
 
-  const stats = await api.get<Stats>('/stats/');
+  const [stats, upcoming] = await Promise.all([
+    api.get<Stats>('/stats/'),
+    can(identity, 'events', 'view')
+      ? api.get<Page<Row>>('/admin/events/?when=upcoming').catch(() => null)
+      : null,
+  ]);
+  const comingUp = (upcoming?.results ?? []).slice(0, 3);
   const t = stats.totals;
 
   const waiting = (
@@ -80,6 +87,42 @@ export default async function DashboardPage() {
             {waiting.map(([key, label, count]) => (
               <Link key={key} href={`/admin/${key}?status=new`}>
                 <Stat label={label} value={count ?? 0} hint={count ? 'New, not yet looked at' : 'All caught up'} />
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {comingUp.length ? (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Coming up</h2>
+            <Link
+              href="/admin/calendar"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Calendar <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {comingUp.map((e) => (
+              <Link key={e.id} href={`/admin/events/${e.id}`}>
+                <Card className="h-full">
+                  <CardHeader>
+                    <CardDescription>
+                      {[
+                        showDays(String(e.starts_on ?? ''), String(e.ends_on ?? '')),
+                        showHours(String(e.starts_at ?? ''), String(e.ends_at ?? '')),
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </CardDescription>
+                    <CardTitle className="text-lg">{String(e.name)}</CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      {[e.stage_display, e.checklist ? `checklist ${e.checklist}` : ''].filter(Boolean).join(' · ')}
+                    </p>
+                  </CardHeader>
+                </Card>
               </Link>
             ))}
           </div>

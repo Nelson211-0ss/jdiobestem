@@ -37,6 +37,7 @@ class ExpenseSerializer(serializers.ModelSerializer):
     paid_by_name = serializers.SerializerMethodField()
     office_name = serializers.CharField(source="office.name", read_only=True, default="")
     created_by_name = serializers.SerializerMethodField()
+    event_name = serializers.CharField(source="event.name", read_only=True, default="")
     lines = ExpenseLineSerializer(many=True, required=False)
 
     class Meta:

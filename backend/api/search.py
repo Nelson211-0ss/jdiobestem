@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from accounts import policy
 from content_cms.models import MagazineIssue, NewsStory, TeamMember
 from donations.models import Donation
+from events.models import Event
 from operations.models import Expense, Grant, Invoice
 from programmes.models import Cohort, Mentee, Mentor, ScienceFairProject
 from scholarships.models import Student
@@ -36,6 +37,7 @@ TARGETS = [
     ("donations", Donation, "Donation", ["donor_name", "donor_email", "stripe_session_id"], lambda o: f"{o.donor_name or 'Anonymous'} — {o.amount_display}"),
     ("news", NewsStory, "News story", ["title", "excerpt", "body"], lambda o: o.title),
     ("team", TeamMember, "Team member", ["name", "role", "bio"], lambda o: o.name),
+    ("events", Event, "Event", ["name", "theme", "venue", "town"], lambda o: o.name),
     ("expenses", Expense, "Expense", ["name", "description", "programme"], lambda o: o.name),
     ("grants", Grant, "Grant", ["name", "funder", "what_it_funds"], lambda o: o.name),
     ("invoices", Invoice, "Invoice", ["supplier", "number", "description"], lambda o: str(o)),

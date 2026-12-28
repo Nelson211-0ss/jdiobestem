@@ -306,6 +306,404 @@
         "kind": "choice"
       }
     },
+    "event-attendees": {
+      "address": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "event": {
+        "required": true
+      },
+      "for_interview": {
+        "kind": "boolean"
+      },
+      "mentee": {
+        "allowNull": true
+      },
+      "mentor": {
+        "allowNull": true
+      },
+      "name": {
+        "kind": "text",
+        "maxLength": 200,
+        "required": true
+      },
+      "notes": {
+        "kind": "text"
+      },
+      "organisation": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "phone": {
+        "kind": "text",
+        "maxLength": 50
+      },
+      "role": {
+        "choices": [
+          "student",
+          "guardian",
+          "teacher",
+          "mentor",
+          "staff",
+          "guest",
+          "media"
+        ],
+        "kind": "choice"
+      },
+      "school": {
+        "allowNull": true
+      },
+      "signed": {
+        "kind": "boolean"
+      },
+      "status": {
+        "choices": [
+          "invited",
+          "confirmed",
+          "attended",
+          "absent"
+        ],
+        "kind": "choice"
+      },
+      "student": {
+        "allowNull": true
+      },
+      "time_in": {
+        "allowNull": true
+      }
+    },
+    "event-feedback": {
+      "clarity": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 5,
+        "minValue": 1
+      },
+      "come_again": {
+        "choices": [
+          "yes",
+          "maybe",
+          "no"
+        ],
+        "kind": "choice"
+      },
+      "contact_details": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "contact_name": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "do_better": {
+        "kind": "text"
+      },
+      "event": {
+        "required": true
+      },
+      "mentor_time": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 5,
+        "minValue": 1
+      },
+      "mentoring": {
+        "choices": [
+          "have",
+          "be",
+          "not_now"
+        ],
+        "kind": "choice"
+      },
+      "most_useful": {
+        "kind": "text"
+      },
+      "overall": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 5,
+        "minValue": 1
+      },
+      "problem_to_solve": {
+        "kind": "text"
+      },
+      "role": {
+        "choices": [
+          "mentor",
+          "mentee",
+          "teacher",
+          "guardian",
+          "guest"
+        ],
+        "kind": "choice"
+      },
+      "topics": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 5,
+        "minValue": 1
+      },
+      "venue": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 5,
+        "minValue": 1
+      }
+    },
+    "event-refunds": {
+      "amount": {
+        "decimals": 2,
+        "kind": "number",
+        "minValue": 1,
+        "required": true
+      },
+      "attendee": {
+        "allowNull": true
+      },
+      "currency": {
+        "kind": "text",
+        "maxLength": 3
+      },
+      "event": {
+        "required": true
+      },
+      "name": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "notes": {
+        "kind": "text",
+        "maxLength": 300
+      },
+      "signed": {
+        "kind": "boolean"
+      }
+    },
+    "event-sessions": {
+      "day": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "ends_at": {
+        "allowNull": true
+      },
+      "event": {
+        "required": true
+      },
+      "note": {
+        "kind": "text",
+        "maxLength": 300
+      },
+      "order": {
+        "integer": true,
+        "kind": "number",
+        "maxValue": 32767,
+        "minValue": 0
+      },
+      "speaker": {
+        "kind": "text",
+        "maxLength": 200
+      },
+      "starts_at": {
+        "allowNull": true
+      },
+      "status": {
+        "choices": [
+          "planned",
+          "done",
+          "changed",
+          "skipped"
+        ],
+        "kind": "choice"
+      },
+      "title": {
+        "kind": "text",
+        "maxLength": 200,
+        "required": true
+      }
+    },
+    "event-tasks": {
+      "days_from_event": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 32767,
+        "minValue": -32768
+      },
+      "due_on": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "event": {
+        "required": true
+      },
+      "is_done": {
+        "kind": "boolean"
+      },
+      "notes": {
+        "kind": "text"
+      },
+      "order": {
+        "integer": true,
+        "kind": "number",
+        "maxValue": 32767,
+        "minValue": 0
+      },
+      "owner": {
+        "allowNull": true
+      },
+      "phase": {
+        "choices": [
+          "before",
+          "on_the_day",
+          "after"
+        ],
+        "kind": "choice"
+      },
+      "title": {
+        "kind": "text",
+        "maxLength": 200,
+        "required": true
+      }
+    },
+    "events": {
+      "aim": {
+        "kind": "text"
+      },
+      "budget": {
+        "allowNull": true,
+        "decimals": 2,
+        "kind": "number",
+        "minValue": 0
+      },
+      "cohort": {
+        "allowNull": true
+      },
+      "country": {
+        "choices": [
+          "GL",
+          "UG",
+          "SS",
+          "KE",
+          "US"
+        ],
+        "kind": "choice"
+      },
+      "currency": {
+        "kind": "text",
+        "maxLength": 3
+      },
+      "do_differently": {
+        "kind": "text"
+      },
+      "ends_at": {
+        "allowNull": true
+      },
+      "ends_on": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "expected_people": {
+        "allowNull": true,
+        "integer": true,
+        "kind": "number",
+        "maxValue": 2147483647,
+        "minValue": 0
+      },
+      "kind": {
+        "choices": [
+          "mentorship",
+          "science_fair",
+          "workshop",
+          "school_visit",
+          "outreach",
+          "meeting",
+          "fundraiser",
+          "other"
+        ],
+        "kind": "choice"
+      },
+      "lead": {
+        "allowNull": true
+      },
+      "name": {
+        "kind": "text",
+        "maxLength": 200,
+        "required": true
+      },
+      "news_story": {
+        "allowNull": true
+      },
+      "notes": {
+        "kind": "text"
+      },
+      "office": {
+        "allowNull": true
+      },
+      "outcome": {
+        "kind": "text"
+      },
+      "papers_location": {
+        "kind": "text",
+        "maxLength": 300
+      },
+      "photos_link": {
+        "kind": "url"
+      },
+      "refund_expense": {
+        "allowNull": true
+      },
+      "refunds_paid_by": {
+        "allowNull": true
+      },
+      "refunds_paid_on": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "refunds_signed_off": {
+        "kind": "boolean"
+      },
+      "stage": {
+        "choices": [
+          "idea",
+          "planning",
+          "confirmed",
+          "on_the_day",
+          "wrap_up",
+          "closed",
+          "cancelled"
+        ],
+        "kind": "choice"
+      },
+      "starts_at": {
+        "allowNull": true
+      },
+      "starts_on": {
+        "allowNull": true,
+        "kind": "date"
+      },
+      "theme": {
+        "kind": "text",
+        "maxLength": 300
+      },
+      "town": {
+        "kind": "text",
+        "maxLength": 120
+      },
+      "usual_checklist": {
+        "kind": "boolean"
+      },
+      "venue": {
+        "kind": "text",
+        "maxLength": 200
+      }
+    },
     "exchange-rates": {
       "base": {
         "kind": "text",
@@ -366,6 +764,9 @@
       },
       "description": {
         "kind": "text"
+      },
+      "event": {
+        "allowNull": true
       },
       "incurred_on": {
         "kind": "date",

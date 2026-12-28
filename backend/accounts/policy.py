@@ -30,6 +30,8 @@ RESOURCES = (
     "job-postings", "job-applications", "project-awards",
     "cohorts", "mentors", "mentees", "pairings", "projects", "schools",
     "school-payment-details",
+    "events", "event-tasks", "event-sessions", "event-attendees", "event-refunds",
+    "event-feedback",
     "students", "scholarships", "scholarship-payments", "scholarship-terms",
     # Money that has gone out, and grants being pursued.
     "expenses",
@@ -78,6 +80,13 @@ OPERATIONS = (
     # settings, kept beside the countries whose currencies they are.
     "exchange-rates",
 )
+#: Events, and what is written down at one. Whoever runs an event also pays the
+#: transport refunds on the day, so they can record them; the expense that puts
+#: that money in the books is still an expense.
+EVENTS = ("events", "event-refunds", "event-feedback")
+#: The working sheets. A line typed twice has to be removable by whoever typed
+#: it, or a headcount is wrong until a director notices.
+EVENT_SHEETS = ("event-tasks", "event-sessions", "event-attendees")
 MENTORSHIP = ("cohorts", "mentors", "mentees", "pairings")
 SCIENCE_FAIR = ("cohorts", "projects", "proposals", "project-awards")
 
@@ -90,6 +99,7 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
         **{r: NO_DELETE for r in INBOX},
         **{r: ALL_ACTIONS for r in CONTENT},
         **{r: ALL_ACTIONS for r in PROGRAMMES},
+        **{r: ALL_ACTIONS for r in EVENTS + EVENT_SHEETS},
         "donations": NO_DELETE,
         **{r: ALL_ACTIONS for r in BURSARY_MONEY},
         **{r: ALL_ACTIONS for r in OPERATIONS},
@@ -99,6 +109,8 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
         **{r: NO_DELETE for r in SUPPLIER_MONEY},
         **{r: NO_DELETE for r in INBOX},
         **{r: NO_DELETE for r in PROGRAMMES},
+        **{r: NO_DELETE for r in EVENTS},
+        **{r: ALL_ACTIONS for r in EVENT_SHEETS},
         **{r: READ_ONLY for r in CONTENT},
         "donations": NO_DELETE,
         **{r: NO_DELETE for r in BURSARY_MONEY},
@@ -111,12 +123,16 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
         **{r: READ_ONLY for r in SUPPLIER_MONEY},
         **{r: NO_DELETE for r in INBOX},
         **{r: NO_DELETE for r in PROGRAMMES},
+        **{r: NO_DELETE for r in EVENTS},
+        **{r: ALL_ACTIONS for r in EVENT_SHEETS},
         **{r: READ_ONLY for r in BURSARY_MONEY},
         **{r: READ_ONLY for r in CONTENT},
         **{r: NO_DELETE for r in OPERATIONS},
     },
     Role.MENTORSHIP_COORDINATOR: {
         **{r: NO_DELETE for r in MENTORSHIP},
+        **{r: NO_DELETE for r in EVENTS},
+        **{r: ALL_ACTIONS for r in EVENT_SHEETS},
         "volunteers": NO_DELETE,  # mentors arrive as volunteer applications
         "proposals": READ_ONLY,
         "projects": READ_ONLY,
@@ -124,6 +140,8 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
     },
     Role.SCIENCE_FAIR_COORDINATOR: {
         **{r: NO_DELETE for r in SCIENCE_FAIR},
+        **{r: NO_DELETE for r in EVENTS},
+        **{r: ALL_ACTIONS for r in EVENT_SHEETS},
         "mentors": READ_ONLY,
         "mentees": NO_DELETE,
         **{r: NO_DELETE for r in OPERATIONS},
@@ -131,6 +149,9 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
     Role.CONTENT_EDITOR: {
         **{r: ALL_ACTIONS for r in CONTENT},
         "subscribers": READ_ONLY,
+        # What is on and what happened there, to write about. Not who came.
+        "events": READ_ONLY,
+        "event-sessions": READ_ONLY,
         **{r: NO_DELETE for r in OPERATIONS},
     },
     Role.FINANCE: {
@@ -140,6 +161,9 @@ MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
         "subscribers": READ_ONLY,
         "students": READ_ONLY,
         "scholarships": READ_ONLY,
+        # The refund sheet, against the expense that records it.
+        "events": READ_ONLY,
+        "event-refunds": NO_DELETE,
         **{r: NO_DELETE for r in BURSARY_MONEY},
         **{r: NO_DELETE for r in OPERATIONS},
     },
@@ -203,6 +227,12 @@ COUNTRY_FIELD = {
     "scholarship-terms": "scholarship__country",
     "scholarship-transfers": "scholarship__country",
     "invoices": "country",
+    "events": "country",
+    "event-tasks": "event__country",
+    "event-sessions": "event__country",
+    "event-attendees": "event__country",
+    "event-refunds": "event__country",
+    "event-feedback": "event__country",
     "pairings": "mentee__country",
 }
 

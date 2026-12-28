@@ -13,7 +13,8 @@ from django.contrib.auth.models import User
 
 from documents.models import Document
 from scholarships.models import Scholarship, ScholarshipTerm, Student
-from content_cms.models import TeamMember
+from content_cms.models import NewsStory, TeamMember
+from events.models import Event, EventAttendee
 from programmes.models import Cohort, Mentee, Mentor, School, ScienceFairProject
 
 from accounts import policy
@@ -45,7 +46,9 @@ class ExpenseFilter(django_filters.FilterSet):
 
     class Meta:
         model = Expense
-        fields = ["kind", "category", "approval", "currency", "country", "office", "paid_by"]
+        fields = [
+            "kind", "category", "approval", "currency", "country", "office", "paid_by", "event",
+        ]
 
 
 class ExpenseViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet):
@@ -53,7 +56,9 @@ class ExpenseViewSet(ExportableMixin, LoggedViewSetMixin, viewsets.ModelViewSet)
 
     permission_classes = [ResourcePermission]
     resource = "expenses"
-    queryset = Expense.objects.select_related("office", "paid_by", "created_by").prefetch_related("lines")
+    queryset = Expense.objects.select_related(
+        "office", "paid_by", "created_by", "event"
+    ).prefetch_related("lines")
     serializer_class = ExpenseSerializer
     filterset_class = ExpenseFilter
     search_fields = ["name", "description", "programme", "category"]
@@ -537,6 +542,32 @@ def option_lists(request):
         "projects": lambda: [
             {"value": str(p.pk), "label": f"{p.title} — {p.school.name}"[:120]}
             for p in ScienceFairProject.objects.select_related("school").order_by("title")
+        ],
+        # Events, for the expense or the form that belongs to one. Scoped like
+        # the events page.
+        "events": lambda: [
+            {
+                "value": str(e.pk),
+                "label": f"{e.name}{f' — {e.starts_on:%d %b %Y}' if e.starts_on else ''}"[:140],
+            }
+            for e in (
+                policy.scope(request.user, Event.objects.all(), "events")
+                if policy.can(request.user, "events", "view")
+                else []
+            )
+        ],
+        # Who was at each event, for the refund that was paid to one of them.
+        "attendees": lambda: [
+            {"value": str(a.pk), "label": a.name[:140], "event": str(a.event_id)}
+            for a in (
+                policy.scope(request.user, EventAttendee.objects.all(), "event-attendees")
+                if policy.can(request.user, "event-attendees", "view")
+                else []
+            )
+        ],
+        "stories": lambda: [
+            {"value": str(n.pk), "label": n.title[:140]}
+            for n in NewsStory.objects.order_by("-date", "title")
         ],
         # Every staff account, not only the ones that can currently sign in.
         # "Inactive" here means "no password set yet" as often as it means

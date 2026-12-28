@@ -221,6 +221,26 @@ RESOURCES: dict[str, About] = {
     "pairings": About("mentorship pairing", "mentorship pairings", "Programmes", stem="pairing"),
     "projects": About("student project", "student projects", "Programmes", stem="project"),
     "project-awards": About("project award", "project awards", "Programmes"),
+    "events": About("event", "events", "Programmes",
+                    "Mentorship sessions, fairs, visits and other events, from idea to closed. "
+                    "Opening one gives what its attendance, refunds, feedback and costs add up to. "
+                    "A new event gets the usual checklist unless usual_checklist is false."),
+    "event-tasks": About("event checklist item", "event checklist items", "Programmes",
+                         "query event=ID gives one event's list. due follows the event's date.",
+                         stem="event_task"),
+    "event-sessions": About("event programme item", "event programme items", "Programmes",
+                            "The printed programme, line by line, and whether it went as planned.",
+                            stem="event_session"),
+    "event-attendees": About("event attendee", "event attendees", "Programmes",
+                             "The invitation and attendance list. Many are children: show no more "
+                             "than the question needs."),
+    "event-refunds": About("event transport refund", "event transport refunds", "Programmes",
+                           "One line of a refund sheet. It does not add an expense: the event's "
+                           "refund_expense says which one records them.",
+                           stem="event_refund", writes=MONEY),
+    "event-feedback": About("event feedback form", "event feedback forms", "Programmes",
+                            "Forms are anonymous unless somebody wrote their details in. Never "
+                            "guess or add who one came from.", stem="event_feedback"),
     # The public website.
     "news": About("news story", "news stories", "Website", stem="news_story", writes=PUBLIC),
     "team": About("team member", "team members", "Website", writes=PUBLIC),
@@ -428,7 +448,11 @@ def _overview_tools() -> list[Tool]:
              query='Say which, or it is very long: {"only": "schools,currencies"}. Lists: countries, '
                    "staff_scopes, offices, currencies, documents, students, scholarships, schools, "
                    "terms, periods, classes, expenses, team, mentors, mentees, cohorts, projects, "
-                   "staff."),
+                   "events, attendees, stories, staff."),
+        Tool("events_calendar", "Events calendar",
+             "Events and checklist items due between two dates, and events with no date yet.", "read",
+             "Programmes", view="api:event-calendar", resource="events",
+             query='Optional: {"from": "2026-12-01", "to": "2026-12-31"}. Left out, the next 90 days.'),
     ]
 
 

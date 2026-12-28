@@ -148,6 +148,9 @@ function formatValue(value: unknown, label = '', currency = ''): React.ReactNode
       </span>
     );
   }
+  // A time of day, without the seconds nobody recorded.
+  if (/^\d{2}:\d{2}:\d{2}$/.test(text)) return <span className="tabular">{text.slice(0, 5)}</span>;
+
   // A figure reads as a figure: grouped. Only where grouping is meaningful,
   // though — a phone number, a reference or a year is a string of digits that
   // separators actively damage, so those are named and left alone.

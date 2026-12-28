@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from accounts import access_api
 from activity import views as activity_views
 from documents import views as documents_views
+from events import views as events_views
 from jobs import views as jobs_views
 from newsletters import views as newsletters_views
 from operations import views as operations_views
@@ -70,6 +71,12 @@ router.register(
     scholarships_views.ScholarshipPaymentViewSet,
     basename="scholarship-payment",
 )
+router.register("events", events_views.EventViewSet, basename="event")
+router.register("event-tasks", events_views.EventTaskViewSet, basename="event-task")
+router.register("event-sessions", events_views.EventSessionViewSet, basename="event-session")
+router.register("event-attendees", events_views.EventAttendeeViewSet, basename="event-attendee")
+router.register("event-refunds", events_views.EventRefundViewSet, basename="event-refund")
+router.register("event-feedback", events_views.EventFeedbackViewSet, basename="event-feedback")
 
 urlpatterns = [
     path("health/", views.health, name="health"),

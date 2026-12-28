@@ -261,7 +261,7 @@ export default function ResourceForm({
       // Empty optional numbers must go as null, not '' — an integer column
       // rejects the empty string.
       if (field.type === 'number' && value === '') value = null;
-      if (field.type === 'date' && value === '') value = null;
+      if ((field.type === 'date' || field.type === 'time') && value === '') value = null;
       // A field that is hidden is sent empty, so switching an expense back to
       // simple drops its lines rather than keeping ones nobody can see.
       if (field.showWhen && String(values[field.showWhen.field] ?? '') !== field.showWhen.value) {
@@ -303,11 +303,18 @@ export default function ResourceForm({
     // Some records are only the start of a job: a new student's next step is
     // their bursary, which is added from their own page.
     router.push(
-      isNew && resource.openAfterCreate && body?.id
-        ? `/admin/${resource.key}/${body.id}`
-        : `/admin/${resource.key}`
+      isNew && resource.openAfterCreate && body?.id ? `/admin/${resource.key}/${body.id}` : homeOf(body)
     );
     router.refresh();
+  };
+
+  /** Where to go once done: the record this belongs to, or this one's list. */
+  const homeOf = (saved: Values | null) => {
+    const to = resource.returnTo;
+    const parent = to ? saved?.[to.field] : null;
+    return to && parent
+      ? `/admin/${to.resource}/${String(parent)}${to.tab ? `?tab=${to.tab}` : ''}`
+      : `/admin/${resource.key}`;
   };
 
   const remove = async () => {
@@ -315,11 +322,16 @@ export default function ResourceForm({
     const res = await fetch(`/api/admin/${resource.key}/${record!.id}`, { method: 'DELETE' });
     setSaving(false);
     if (res.ok) {
-      router.push(`/admin/${resource.key}`);
+      // A record that is its own home, like an event, is gone: back to the list.
+      router.push(
+        resource.returnTo?.resource === resource.key ? `/admin/${resource.key}` : homeOf(record)
+      );
       router.refresh();
     } else {
+      // The server says why where it can, e.g. that refunds were recorded.
+      const body = await res.json().catch(() => null);
       setConfirmDelete(false);
-      setError('Could not delete that.');
+      setError(String(body?.error || 'Could not delete that.'));
     }
   };
 
@@ -522,9 +534,12 @@ export default function ResourceForm({
                 id={id}
                 className="h-12"
                 type={
-                  field.type === 'date' ? 'date' : field.type === 'email' ? 'email' : 'text'
+                  field.type === 'date' || field.type === 'time' || field.type === 'email'
+                    ? field.type
+                    : 'text'
                 }
-                value={String(value ?? '')}
+                // The API sends 09:30:00, which a time box would show in full.
+                value={field.type === 'time' ? String(value ?? '').slice(0, 5) : String(value ?? '')}
                 required={required}
                 maxLength={spec.maxLength}
                 disabled={!canChange}
