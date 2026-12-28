@@ -256,7 +256,7 @@ export default async function EventPage({
           />
           {refunds.count ? (
             <p className="mt-4 text-sm">
-              <strong className="text-base tabular">{refunds.total}</strong> to {refunds.count}{' '}
+              <strong className="text-base tabular text-foreground">{refunds.total}</strong> to {refunds.count}{' '}
               {refunds.count === 1 ? 'person' : 'people'}
               {refunds.unsigned ? `, ${refunds.unsigned} not signed for` : ', all signed for'}
             </p>
