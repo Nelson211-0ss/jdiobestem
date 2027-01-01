@@ -154,10 +154,10 @@ export function ItemGrid({ items, columns = 2 }: { items: (Item & { tag?: string
   );
 }
 
-export function Figure({ src, alt, caption, tall = false }: { src: string; alt: string; caption?: string; tall?: boolean }) {
+export function Figure({ src, alt, caption, tall = false, width = 1600, height = 1066 }: { src: string; alt: string; caption?: string; tall?: boolean; width?: number; height?: number }) {
   return (
     <figure className={`prog-figure${tall ? ' prog-figure--tall' : ''}`}>
-      <img src={src} alt={alt} width="1600" height="1066" loading="lazy" />
+      <img src={src} alt={alt} width={width} height={height} loading="lazy" />
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
   );
