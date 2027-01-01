@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 import { socialMetadata } from '@/lib/social-metadata';
 
 import MentorshipContent from '@/content/mentorship';
-import { isSessionOver } from '@/content/mentorship-session';
 import { getPageBlocks } from '@/lib/site-content';
 
-/** Re-rendered every minute, so the session section changes over when it ends. */
+/** Re-rendered every minute, so a session becomes a record when it ends. */
 export const revalidate = 60;
 
 export const metadata: Metadata = socialMetadata({
@@ -17,5 +16,5 @@ export const metadata: Metadata = socialMetadata({
 
 export default async function Page() {
   const blocks = await getPageBlocks('mentorship');
-  return <MentorshipContent blocks={blocks} sessionOver={isSessionOver(Date.now())} />;
+  return <MentorshipContent blocks={blocks} now={Date.now()} />;
 }

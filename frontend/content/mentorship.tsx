@@ -4,7 +4,8 @@ import Icon from '@/components/Icon';
 import {
   Definitions, OtherProgrammes, ProgramCta, ProgramHero, ProgramSection,
 } from '@/components/program/Program';
-import MentorshipSession from '@/content/mentorship-session';
+import MentorshipSessions from '@/components/program/MentorshipSessions';
+import { splitSessions } from '@/content/mentorship-sessions';
 
 /*
  * Mentorship.
@@ -15,11 +16,14 @@ import MentorshipSession from '@/content/mentorship-session';
  * cycle length, matching process or number of pairs, because none of that is
  * written down yet.
  *
- * `sessionOver` is decided by the route, so the page moves from inviting people
- * to the December session to recording it without anyone editing it.
+ * What mentorship is comes first and holds from year to year. What changes each
+ * year, the sessions, has its own section fed by content/mentorship-sessions.ts.
+ * `now` comes from the route, so a session turns from an invitation into a
+ * record without anyone editing the page; the dashboard preview leaves it out.
  */
-export default function MentorshipContent({ blocks, sessionOver = false }: { blocks: Record<string, string>; sessionOver?: boolean }) {
+export default function MentorshipContent({ blocks, now = Date.now() }: { blocks: Record<string, string>; now?: number }) {
   const t = (key: string, fallback: string) => text(blocks, key, fallback);
+  const { upcoming, past } = splitSessions(now);
 
   return (
     <main className="prog-page">
@@ -28,9 +32,9 @@ export default function MentorshipContent({ blocks, sessionOver = false }: { blo
         lede={t('hero.lede', 'Mentorship pairs students with educators and professionals who have already walked the path they are trying to find, so the next decision is made with someone, not alone.')}
         actions={[
           { href: '/volunteers', label: t('hero.action', 'Become a mentor') },
-          sessionOver
-            ? { href: '#handbooks', label: t('hero.action2', 'Read the handbooks') }
-            : { href: '#session', label: t('hero.session', 'See the 28 December session') },
+          upcoming.length > 0
+            ? { href: `#session-${upcoming[0].year}`, label: t('hero.session.next', 'See the next session') }
+            : { href: '#sessions', label: t('hero.sessions', 'See our sessions') },
         ]}
         image="/images/185A1601-scaled.jpg"
         imageAlt="Students explaining their projects to visitors at an exhibition"
@@ -41,8 +45,6 @@ export default function MentorshipContent({ blocks, sessionOver = false }: { blo
           { term: t('facts.where2.term', 'Countries'), detail: t('facts.where2', 'Uganda and South Sudan, with Kenya next') },
         ]}
       />
-
-      <MentorshipSession blocks={blocks} over={sessionOver} />
 
       <ProgramSection id="why" title={t('why.title', 'The gap is rarely ability')}>
         <div className="prog-prose">
@@ -61,6 +63,8 @@ export default function MentorshipContent({ blocks, sessionOver = false }: { blo
           ]}
         />
       </ProgramSection>
+
+      <MentorshipSessions blocks={blocks} upcoming={upcoming} past={past} />
 
       <ProgramSection
         id="handbooks"
