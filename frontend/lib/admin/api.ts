@@ -119,6 +119,12 @@ export type OptionLists = {
   mentors: { value: string; label: string }[];
   mentees: { value: string; label: string }[];
   cohorts: { value: string; label: string }[];
+  /** Events, for an expense or a sheet that belongs to one. */
+  events: { value: string; label: string }[];
+  /** Who was at each event. */
+  attendees: { value: string; label: string; event: string }[];
+  /** News stories an event can point at. */
+  stories: { value: string; label: string }[];
   /** People, for a field naming one — a manager is a team member. */
   team: { value: string; label: string }[];
 };
@@ -128,7 +134,7 @@ const NO_OPTIONS: OptionLists = {
   countries: [], staff_scopes: [], currencies: [], offices: [],
   countryIds: [], documents: [], staff: [], projects: [], scholarships: [], students: [], schools: [],
   terms: [], team: [], expenses: [], periods: [], classes: [],
-  mentors: [], mentees: [], cohorts: [],
+  mentors: [], mentees: [], cohorts: [], events: [], attendees: [], stories: [],
 };
 
 /**

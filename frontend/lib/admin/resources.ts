@@ -18,6 +18,7 @@ export type FieldType =
   | 'tel'
   | 'number'
   | 'date'
+  | 'time'
   | 'select'
   | 'boolean'
   | 'upload'
@@ -48,7 +49,10 @@ export type Field = {
     | 'schoolClass'
     | 'mentor'
     | 'mentee'
-    | 'cohort';
+    | 'cohort'
+    | 'event'
+    | 'attendee'
+    | 'story';
   label: string;
   type?: FieldType;
   /** Options may carry extra keys — see `narrowBy`. */
@@ -197,6 +201,11 @@ export type Resource = {
    * a record rather than as a form nobody may submit, and it offers no create.
    */
   readOnly?: boolean;
+  /**
+   * After saving, go to the record this one belongs to rather than to its own
+   * list. `field` names the column holding that record's id.
+   */
+  returnTo?: { resource: string; field: string; tab?: string };
   /** Go to the new record after creating it, rather than back to the list. */
   openAfterCreate?: boolean;
   titleField?: string;
@@ -304,6 +313,91 @@ const MENTOR_MODE_OPTIONS = [
   { value: 'remote', label: 'Remote' },
   { value: 'both', label: 'Either' },
 ];
+
+const EVENT_KIND_OPTIONS = [
+  { value: 'mentorship', label: 'Mentorship session' },
+  { value: 'science_fair', label: 'Science fair' },
+  { value: 'workshop', label: 'Workshop or training' },
+  { value: 'school_visit', label: 'School visit' },
+  { value: 'outreach', label: 'Community outreach' },
+  { value: 'meeting', label: 'Meeting' },
+  { value: 'fundraiser', label: 'Fundraiser' },
+  { value: 'other', label: 'Other' },
+];
+
+/** In order. The event page draws its progress from this, so the order matters. */
+export const EVENT_STAGE_OPTIONS = [
+  { value: 'idea', label: 'Idea' },
+  { value: 'planning', label: 'Planning' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'on_the_day', label: 'On the day' },
+  { value: 'wrap_up', label: 'Wrap-up' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+/** Who somebody was at an event as. */
+export const EVENT_ROLE_OPTIONS = [
+  { value: 'student', label: 'Student' },
+  { value: 'guardian', label: 'Parent or guardian' },
+  { value: 'teacher', label: 'Teacher' },
+  { value: 'mentor', label: 'Mentor' },
+  { value: 'staff', label: 'Staff or volunteer' },
+  { value: 'guest', label: 'Guest' },
+  { value: 'media', label: 'Media' },
+];
+
+export const ATTENDANCE_OPTIONS = [
+  { value: 'invited', label: 'Invited' },
+  { value: 'confirmed', label: 'Coming' },
+  { value: 'attended', label: 'Attended' },
+  { value: 'absent', label: 'Did not come' },
+];
+
+export const SESSION_STATUS_OPTIONS = [
+  { value: 'planned', label: 'Planned' },
+  { value: 'done', label: 'Done' },
+  { value: 'changed', label: 'Done, with changes' },
+  { value: 'skipped', label: 'Did not happen' },
+];
+
+const TASK_PHASE_OPTIONS = [
+  { value: 'before', label: 'Before' },
+  { value: 'on_the_day', label: 'On the day' },
+  { value: 'after', label: 'After' },
+];
+
+/** The five lines of the feedback form, in its order. */
+export const FEEDBACK_RATINGS = [
+  { name: 'overall', label: 'The session overall' },
+  { name: 'topics', label: 'The topics covered' },
+  { name: 'mentor_time', label: 'Time to talk with a mentor or mentee' },
+  { name: 'clarity', label: 'How clearly things were explained' },
+  { name: 'venue', label: 'The venue and organisation' },
+];
+
+export const FEEDBACK_ROLE_OPTIONS = [
+  { value: 'mentor', label: 'Mentor' },
+  { value: 'mentee', label: 'Mentee' },
+  { value: 'teacher', label: 'Teacher' },
+  { value: 'guardian', label: 'Parent or guardian' },
+  { value: 'guest', label: 'Guest' },
+];
+
+export const COME_AGAIN_OPTIONS = [
+  { value: 'yes', label: 'Yes' },
+  { value: 'maybe', label: 'Maybe' },
+  { value: 'no', label: 'No' },
+];
+
+export const MENTORING_OPTIONS = [
+  { value: 'have', label: 'Have a mentor' },
+  { value: 'be', label: 'Be a mentor' },
+  { value: 'not_now', label: 'Not now' },
+];
+
+/** The nav group the events pages share. The sidebar adds the calendar to it. */
+export const EVENTS_GROUP = 'Events & calendar';
 
 const PAIRING_STATUS_OPTIONS = [
   { value: 'proposed', label: 'Proposed' },
@@ -1743,6 +1837,7 @@ export const RESOURCES: Resource[] = [
       { name: 'approval', label: 'Approval', type: 'select', options: EXPENSE_APPROVAL_OPTIONS },
       { name: 'priority', label: 'Priority', type: 'select', options: PRIORITY_OPTIONS },
       { name: 'programme', label: 'Project or programme', type: 'text' },
+      { name: 'event', label: 'Event', type: 'select', options: [], source: 'event', help: 'If it was spent on an event, it counts towards what that event cost.' },
       { name: 'description', label: 'Description', type: 'textarea', wide: true },
       { name: 'receipts', label: 'Receipts', type: 'uploads', folder: 'receipts', wide: true },
       { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
@@ -2528,6 +2623,232 @@ export const RESOURCES: Resource[] = [
       { name: 'recorded_by_name', label: 'Recorded by', type: 'readonly' },
     ],
   },
+  {
+    key: 'events',
+    label: 'Events',
+    singular: 'event',
+    group: 'Programmes',
+    parent: EVENTS_GROUP,
+    icon: 'CalendarRange',
+    description:
+      'Mentorship sessions, fairs, visits and anything else the Foundation puts on, followed from the first idea to the closing note.',
+    titleField: 'name',
+    searchHint: 'name, theme, venue',
+    openAfterCreate: true,
+    returnTo: { resource: 'events', field: 'id' },
+    columns: [
+      { name: 'name', label: 'Event' },
+      { name: 'kind_display', label: 'Kind' },
+      { name: 'stage_display', label: 'Stage', badge: true },
+      { name: 'starts_on', label: 'Date', date: true },
+      { name: 'venue', label: 'Venue' },
+      { name: 'checklist', label: 'Checklist' },
+      { name: 'attended', label: 'Attended', numeric: true },
+    ],
+    filters: [
+      {
+        name: 'when', label: 'Dates', type: 'select',
+        options: [
+          { value: 'upcoming', label: 'Coming up' },
+          { value: 'past', label: 'Past' },
+          { value: 'undated', label: 'No date yet' },
+        ],
+      },
+      { name: 'stage', label: 'Stages', type: 'select', options: EVENT_STAGE_OPTIONS },
+      { name: 'kind', label: 'Kinds', type: 'select', options: EVENT_KIND_OPTIONS },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+    ],
+    fields: [
+      { name: 'name', label: 'Event', type: 'text', required: true, wide: true, help: 'A name is all an idea needs. The rest can follow.' },
+      { name: 'kind', label: 'Kind', type: 'select', options: EVENT_KIND_OPTIONS, default: 'mentorship' },
+      { name: 'stage', label: 'Stage', type: 'select', options: EVENT_STAGE_OPTIONS, default: 'idea' },
+      { name: 'theme', label: 'Theme', type: 'text', wide: true },
+      { name: 'aim', label: 'What it is for, and who', type: 'textarea', wide: true },
+      { name: 'starts_on', label: 'Date', type: 'date' },
+      { name: 'ends_on', label: 'Last day', type: 'date', help: 'Only if it runs over more than one day.' },
+      { name: 'starts_at', label: 'Starts at', type: 'time' },
+      { name: 'ends_at', label: 'Ends at', type: 'time' },
+      { name: 'venue', label: 'Venue', type: 'text' },
+      { name: 'town', label: 'Town', type: 'text' },
+      { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS, source: 'country' },
+      { name: 'office', label: 'Office', type: 'select', options: [], source: 'office', narrowBy: 'country', help: 'Narrows to the chosen country.' },
+      { name: 'lead', label: 'Who is running it', type: 'select', options: [], source: 'staff' },
+      { name: 'cohort', label: 'Cohort', type: 'select', options: [], source: 'cohort' },
+      { name: 'expected_people', label: 'People expected', type: 'number' },
+      { name: 'budget', label: 'Budget', type: 'number' },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency', help: 'Left blank, it is the currency of the country.' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  // The sheets of an event. Each is read and filled in on the event's own page,
+  // so none has a row in the nav and opening one leads back to the event.
+  {
+    key: 'event-tasks',
+    label: 'Checklist',
+    singular: 'checklist item',
+    group: 'Programmes',
+    unlisted: true,
+    detailsAt: { resource: 'events', field: 'event' },
+    returnTo: { resource: 'events', field: 'event', tab: 'checklist' },
+    icon: 'CalendarRange',
+    titleField: 'title',
+    columns: [
+      { name: 'title', label: 'What' },
+      { name: 'event_name', label: 'Event' },
+      { name: 'phase_display', label: 'When', badge: true },
+      { name: 'due', label: 'Due', date: true },
+      { name: 'owner_name', label: 'Who' },
+      { name: 'is_done', label: 'Done' },
+    ],
+    filters: [
+      { name: 'event', label: 'Events', type: 'select', options: [], source: 'event' },
+      { name: 'phase', label: 'Phases', type: 'select', options: TASK_PHASE_OPTIONS },
+    ],
+    fields: [
+      { name: 'event', label: 'Event', type: 'select', options: [], source: 'event', required: true, wide: true },
+      { name: 'title', label: 'What', type: 'text', required: true, wide: true },
+      { name: 'phase', label: 'When', type: 'select', options: TASK_PHASE_OPTIONS },
+      { name: 'owner', label: 'Who', type: 'select', options: [], source: 'staff' },
+      { name: 'days_from_event', label: 'Days from the event', type: 'number', help: '-14 is two weeks before, 3 is three days after. It moves when the event moves.' },
+      { name: 'due_on', label: 'Or a fixed date', type: 'date' },
+      { name: 'is_done', label: 'Done', type: 'boolean' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'event-sessions',
+    label: 'Programme',
+    singular: 'programme item',
+    group: 'Programmes',
+    unlisted: true,
+    detailsAt: { resource: 'events', field: 'event' },
+    returnTo: { resource: 'events', field: 'event', tab: 'programme' },
+    icon: 'CalendarRange',
+    titleField: 'title',
+    columns: [
+      { name: 'title', label: 'What' },
+      { name: 'event_name', label: 'Event' },
+      { name: 'starts_at', label: 'From' },
+      { name: 'speaker', label: 'Led by' },
+      { name: 'status_display', label: 'How it went', badge: true },
+    ],
+    filters: [{ name: 'event', label: 'Events', type: 'select', options: [], source: 'event' }],
+    fields: [
+      { name: 'event', label: 'Event', type: 'select', options: [], source: 'event', required: true, wide: true },
+      { name: 'title', label: 'What', type: 'text', required: true, wide: true },
+      { name: 'starts_at', label: 'From', type: 'time' },
+      { name: 'ends_at', label: 'To', type: 'time' },
+      { name: 'day', label: 'Day', type: 'date', help: 'Only for an event of several days.' },
+      { name: 'speaker', label: 'Led by', type: 'text' },
+      { name: 'status', label: 'How it went', type: 'select', options: SESSION_STATUS_OPTIONS },
+      { name: 'note', label: 'What changed', type: 'text', wide: true },
+    ],
+  },
+  {
+    key: 'event-attendees',
+    label: 'People',
+    singular: 'person',
+    plural: 'people',
+    group: 'Programmes',
+    unlisted: true,
+    detailsAt: { resource: 'events', field: 'event' },
+    returnTo: { resource: 'events', field: 'event', tab: 'people' },
+    icon: 'Users',
+    titleField: 'name',
+    columns: [
+      { name: 'name', label: 'Name' },
+      { name: 'event_name', label: 'Event' },
+      { name: 'role_display', label: 'As' },
+      { name: 'came_from', label: 'School or organisation' },
+      { name: 'status_display', label: 'Status', badge: true },
+    ],
+    filters: [
+      { name: 'event', label: 'Events', type: 'select', options: [], source: 'event' },
+      { name: 'role', label: 'Roles', type: 'select', options: EVENT_ROLE_OPTIONS },
+      { name: 'status', label: 'Statuses', type: 'select', options: ATTENDANCE_OPTIONS },
+    ],
+    fields: [
+      { name: 'event', label: 'Event', type: 'select', options: [], source: 'event', required: true, wide: true },
+      { name: 'name', label: 'Name', type: 'text', required: true, wide: true },
+      { name: 'role', label: 'As', type: 'select', options: EVENT_ROLE_OPTIONS },
+      { name: 'status', label: 'Status', type: 'select', options: ATTENDANCE_OPTIONS },
+      { name: 'school', label: 'School', type: 'select', options: [], source: 'school' },
+      { name: 'organisation', label: 'Or organisation', type: 'text', help: 'If it is not one of the schools on record.' },
+      { name: 'address', label: 'Address', type: 'text' },
+      { name: 'phone', label: 'Phone', type: 'tel' },
+      { name: 'time_in', label: 'Time in', type: 'time' },
+      { name: 'signed', label: 'Signed the sheet', type: 'boolean' },
+      { name: 'for_interview', label: 'Down to speak to the press', type: 'boolean' },
+      { name: 'student', label: 'Bursary student', type: 'select', options: [], source: 'student', help: 'If they are on a bursary.' },
+      { name: 'mentee', label: 'Mentee', type: 'select', options: [], source: 'mentee' },
+      { name: 'mentor', label: 'Mentor', type: 'select', options: [], source: 'mentor' },
+      { name: 'notes', label: 'Notes', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'event-refunds',
+    label: 'Transport refunds',
+    singular: 'refund',
+    group: 'Programmes',
+    unlisted: true,
+    detailsAt: { resource: 'events', field: 'event' },
+    returnTo: { resource: 'events', field: 'event', tab: 'money' },
+    icon: 'Receipt',
+    titleField: 'name',
+    columns: [
+      { name: 'name', label: 'Paid to' },
+      { name: 'event_name', label: 'Event' },
+      { name: 'amount', label: 'Amount', numeric: true },
+      { name: 'signed', label: 'Signed' },
+    ],
+    filters: [{ name: 'event', label: 'Events', type: 'select', options: [], source: 'event' }],
+    fields: [
+      { name: 'event', label: 'Event', type: 'select', options: [], source: 'event', required: true, wide: true },
+      { name: 'attendee', label: 'On the attendance list', type: 'select', options: [], source: 'attendee', narrowBy: 'event' },
+      { name: 'name', label: 'Paid to', type: 'text', help: 'Left blank, it is the name on the attendance list.' },
+      { name: 'amount', label: 'Amount', type: 'number', required: true },
+      { name: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, source: 'currency' },
+      { name: 'signed', label: 'Signed for it', type: 'boolean' },
+      { name: 'notes', label: 'Notes', type: 'text', wide: true },
+    ],
+  },
+  {
+    key: 'event-feedback',
+    label: 'Feedback',
+    singular: 'feedback form',
+    group: 'Programmes',
+    unlisted: true,
+    detailsAt: { resource: 'events', field: 'event' },
+    returnTo: { resource: 'events', field: 'event', tab: 'feedback' },
+    icon: 'FileText',
+    titleField: 'event_name',
+    columns: [
+      { name: 'event_name', label: 'Event' },
+      { name: 'role_display', label: 'From' },
+      { name: 'overall', label: 'Overall', numeric: true },
+      { name: 'come_again_display', label: 'Would come again', badge: true },
+      { name: 'mentoring_display', label: 'Would like to' },
+    ],
+    filters: [
+      { name: 'event', label: 'Events', type: 'select', options: [], source: 'event' },
+      { name: 'mentoring', label: 'Wishes', type: 'select', options: MENTORING_OPTIONS },
+    ],
+    fields: [
+      { name: 'event', label: 'Event', type: 'select', options: [], source: 'event', required: true, wide: true },
+      { name: 'role', label: 'I am a', type: 'select', options: FEEDBACK_ROLE_OPTIONS },
+      ...FEEDBACK_RATINGS.map((r) => ({
+        name: r.name, label: r.label, type: 'number' as const,
+        help: '1 is poor, 5 is excellent. Blank if they left it out.',
+      })),
+      { name: 'most_useful', label: 'Most useful thing learned', type: 'textarea', wide: true },
+      { name: 'do_better', label: 'What to do better', type: 'textarea', wide: true },
+      { name: 'problem_to_solve', label: 'Problem they would like to solve', type: 'textarea', wide: true },
+      { name: 'come_again', label: 'Would come again', type: 'select', options: COME_AGAIN_OPTIONS },
+      { name: 'mentoring', label: 'Would like to', type: 'select', options: MENTORING_OPTIONS },
+      { name: 'contact_name', label: 'Name', type: 'text', help: 'Only if they wrote it on the form.' },
+      { name: 'contact_details', label: 'Phone or email', type: 'text', help: 'Only if they wrote it on the form.' },
+    ],
+  },
 ];
 
 export const RESOURCE_BY_KEY = Object.fromEntries(RESOURCES.map((r) => [r.key, r]));
@@ -2578,6 +2899,9 @@ function optionsFor(
     mentors?: { value: string; label: string }[];
     mentees?: { value: string; label: string }[];
     cohorts?: { value: string; label: string }[];
+    events?: { value: string; label: string }[];
+    attendees?: ({ value: string; label: string } & Record<string, unknown>)[];
+    stories?: { value: string; label: string }[];
   }
 ) {
   if (source === 'currency') return options.currencies;
@@ -2599,6 +2923,9 @@ function optionsFor(
   if (source === 'mentor') return options.mentors ?? [];
   if (source === 'mentee') return options.mentees ?? [];
   if (source === 'cohort') return options.cohorts ?? [];
+  if (source === 'event') return options.events ?? [];
+  if (source === 'attendee') return options.attendees ?? [];
+  if (source === 'story') return options.stories ?? [];
   return options.countries;
 }
 
@@ -2622,6 +2949,9 @@ const LIST_FOR_SOURCE: Record<OptionSource, string> = {
   mentor: 'mentors',
   mentee: 'mentees',
   cohort: 'cohorts',
+  event: 'events',
+  attendee: 'attendees',
+  story: 'stories',
 };
 
 /**
@@ -2659,6 +2989,9 @@ export function withOptions(
     mentors?: { value: string; label: string }[];
     mentees?: { value: string; label: string }[];
     cohorts?: { value: string; label: string }[];
+    events?: { value: string; label: string }[];
+    attendees?: ({ value: string; label: string } & Record<string, unknown>)[];
+    stories?: { value: string; label: string }[];
   }
 ): Resource {
   return {

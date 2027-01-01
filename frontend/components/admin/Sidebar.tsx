@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 
 import Logo from '@/components/Logo';
 import { cn } from '@/lib/utils';
-import { GROUP_ORDER, RESOURCES, type Resource } from '@/lib/admin/resources';
+import { EVENTS_GROUP, GROUP_ORDER, RESOURCES, type Resource } from '@/lib/admin/resources';
 import { navIcon } from '@/lib/admin/icons';
 import { ChevronDown, Sparkles } from 'lucide-react';
 
@@ -35,6 +35,7 @@ const PARENT_ICON: Record<string, string> = {
   Volunteers: 'HeartHandshake',
   Scholarships: 'GraduationCap',
   Mentorship: 'Users',
+  [EVENTS_GROUP]: 'CalendarRange',
 };
 
 const SECTION_ORDER: Resource['group'][] = [
@@ -76,6 +77,8 @@ export default function Sidebar({
 
   const currentParent = pathname.startsWith('/admin/finances')
     ? 'Finance'
+    : /^\/admin\/(calendar|event)/.test(pathname)
+    ? EVENTS_GROUP
     : visible.find((r) => r.parent && pathname.startsWith(`/admin/${r.key}`))?.parent;
 
   /** A path and everything above it: opening `Website/Newsletter` has to open
@@ -221,6 +224,15 @@ export default function Sidebar({
                 className={childClass(isCurrent('/admin/finances'))}
               >
                 <span className="truncate">Money in and out</span>
+              </Link>
+            ) : null}
+            {group.path === EVENTS_GROUP ? (
+              <Link
+                href="/admin/calendar"
+                onClick={onNavigate}
+                className={childClass(isCurrent('/admin/calendar'))}
+              >
+                <span className="truncate">Calendar</span>
               </Link>
             ) : null}
             {group.children.map((child) => {

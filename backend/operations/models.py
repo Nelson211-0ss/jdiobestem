@@ -68,6 +68,10 @@ class Expense(TimeStampedModel):
     programme = models.CharField(
         max_length=200, blank=True, help_text="The project or programme it was spent on."
     )
+    event = models.ForeignKey(
+        "events.Event", null=True, blank=True, on_delete=models.SET_NULL, related_name="expenses",
+        help_text="The event it was spent on, if there was one.",
+    )
     description = models.TextField(blank=True)
     receipts = models.JSONField(default=list, blank=True)
     country = country_field()

@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "scholarships",
     "activity",
     "jobs",
+    "events",
     "connector",
 ]
 
