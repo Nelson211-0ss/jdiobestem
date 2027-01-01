@@ -88,6 +88,24 @@ body .prog-items h3 { margin: 0; font-family: var(--font-sofia), sans-serif; fon
 .prog-gallery__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prog-gallery__row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
+/* Mentorship sessions: one block per year, earlier years folded. */
+.prog-session { scroll-margin-top: 96px; }
+.prog-section__body > .prog-session + .prog-session { margin-top: 56px; padding-top: 56px; border-top: 1px solid var(--line); }
+.prog-session__about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 64px; align-items: start; margin-bottom: 32px; }
+body .prog-session h3.prog-session__year { margin: 0 0 12px; font-size: clamp(2.5rem, 2rem + 2vw, 3.5rem); line-height: 1; color: var(--brand-orange-text); }
+.prog-session__next { margin: 0 0 8px; font-weight: 700; color: var(--ink-strong); }
+.prog-session__text { max-width: 62ch; }
+.prog-quote + p.prog-session__text { margin-top: 16px; font-size: inherit; color: inherit; }
+.prog-years details { border-top: 1px solid var(--line); }
+.prog-years details:last-child { border-bottom: 1px solid var(--line); }
+.prog-years summary { position: relative; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; cursor: pointer; padding: 18px 40px 18px 0; list-style: none; }
+.prog-years summary::-webkit-details-marker { display: none; }
+.prog-years summary strong { font-size: 1.25rem; color: var(--ink-strong); }
+.prog-years summary::after { content: '+'; position: absolute; right: 4px; top: 14px; font-size: 1.4rem; color: var(--brand-orange-text); }
+.prog-years details[open] summary::after { content: '−'; }
+.prog-years .prog-session { padding-block: 12px 36px; }
+body .prog-years h3 { margin: 0 0 16px; font-size: 1.5rem; }
+
 .prog-table { width: 100%; border-collapse: collapse; font-size: .975rem; }
 .prog-table th, .prog-table td { text-align: left; vertical-align: top; padding: 12px 16px 12px 0; border-top: 1px solid var(--line); }
 .prog-table thead th { border-top: 0; font-size: .875rem; font-weight: 600; color: var(--ink-muted); }
@@ -153,6 +171,7 @@ body .prog-other h2 { margin: 0; font-size: clamp(1.75rem, 1.4rem + 1vw, 2.25rem
   .prog-section + .prog-section .prog-section__grid { padding-top: 44px; }
   .prog-facts { margin-top: 32px; }
   .prog-items--2, .prog-items--3, .prog-figures { grid-template-columns: minmax(0, 1fr); }
+  .prog-session__about { grid-template-columns: minmax(0, 1fr); }
   .prog-person { grid-template-columns: 120px minmax(0, 1fr); gap: 18px; }
   .prog-cta { padding-block: 52px; }
 }
